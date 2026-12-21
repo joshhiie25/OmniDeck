@@ -6,9 +6,9 @@ import java.io.File
 import java.io.ByteArrayInputStream
 
 class CatalogTest {
-    private val assets=File("src/main/assets")
+    private val assets=File("src/test/fixtures/gameboy")
     @Test fun cartridges() {
-        val files=assets.listFiles()!!.filter{it.name.startsWith("arcade")}.sortedBy{it.name}
+        val files=assets.listFiles()!!.filter{it.name.startsWith("arcade") && it.extension in setOf("gb","gbc")}.sortedBy{it.name}
         assertEquals(6, files.size)
         assertEquals(6, files.map {sha(it.readBytes())}.toSet().size)
         for ((i,f) in files.withIndex()) {

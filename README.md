@@ -1,6 +1,6 @@
 # OmniDeck
 
-OmniDeck es una biblioteca de juegos locales y un lanzador de emuladores de código abierto para Android. Reúne tus juegos en una sola interfaz que puedes navegar con el mando o la pantalla táctil. En consolas de dos pantallas como la AYN Thor, el panel inferior puede mostrar el asistente de configuración, el menú de navegación y el progreso de las descargas.
+OmniDeck es una biblioteca de juegos locales y un lanzador de emuladores de código abierto para teléfonos, tabletas y consolas portátiles con Android 8.0 o posterior. Reúne tus juegos en una interfaz que puedes navegar con el mando o la pantalla táctil. Si Android detecta una segunda pantalla compatible, OmniDeck puede usarla para el asistente, la navegación y el progreso de las descargas.
 
 ## Cómo funciona
 
@@ -12,7 +12,7 @@ OmniDeck guarda la biblioteca, los ajustes y los favoritos en el dispositivo. La
 
 ## Capturas
 
-Capturas de la compilación actual en una AYN Thor.
+Capturas de la compilación actual en un dispositivo Android con dos pantallas.
 
 **Biblioteca** · La pestaña de PSP muestra los juegos y sus portadas.
 
@@ -24,7 +24,7 @@ Capturas de la compilación actual en una AYN Thor.
 
 **Pantalla inferior** · El menú permanece disponible mientras navegas en la pantalla superior. El mosaico de Descargas indica el progreso durante una descarga.
 
-![Menú de la pantalla inferior de la AYN Thor con una descarga en curso](docs/imagenes/actual/pantalla-inferior.png)
+![Menú de la pantalla secundaria con una descarga en curso](docs/imagenes/actual/pantalla-inferior.png)
 
 ## Ajustes
 
@@ -42,8 +42,6 @@ Abre el proyecto en Android Studio con JDK 21, Android SDK 36, NDK 28.2.13676358
 ~~~
 
 En macOS o Linux, usa el mismo comando con `sh gradlew` en lugar de `.\gradlew.bat`. El APK de prueba se genera en `app/build/outputs/apk/preview/app-preview.apk` y requiere Android 8.0 o posterior.
-
-Las demos incluidas se pueden regenerar con `python tools/demos.py` y RGBDS 1.0.4 en el PATH. El [código de las demos](tools/arcade.asm) está incluido.
 
 ## Versiones y licencia
 

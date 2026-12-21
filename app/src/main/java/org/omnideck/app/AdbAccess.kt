@@ -147,7 +147,7 @@ object AdbAccess {
                     // Android la apaga al reiniciar o cambiar de red. Sin el permiso todavía, esto no hace nada.
                     if(!justPaired)runCatching{Settings.Global.putInt(ctx.contentResolver,"adb_wifi_enabled",1)}
                     if(Build.VERSION.SDK_INT<Build.VERSION_CODES.R)error("Hace falta Android 11 o posterior")
-                    // En la Thor la búsqueda por red no encontraba el puerto de conexión; probar los abiertos no depende de ella.
+                    // Probar los puertos abiertos permite continuar si falla el descubrimiento por red.
                     val advertised=if(justPaired)servicePort(ctx,AdbMdns.SERVICE_TYPE_TLS_CONNECT,1200) else null
                     var linked=advertised!=null && runCatching{m.connect("127.0.0.1",advertised)}.getOrDefault(false)
                     var round=0

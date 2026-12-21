@@ -74,7 +74,7 @@ ksp { arg('room.schemaLocation', "$projectDir/schemas") }
 
 // CatalogTest reads the cartridges directly from disk.
 tasks.withType(Test).configureEach {
-    inputs.files(fileTree("src/main/assets") { include "arcade*.gb", "arcade*.gbc" })
+    inputs.files(fileTree("src/test/fixtures/gameboy") { include "arcade*.gb", "arcade*.gbc" })
 }
 
 dependencies {

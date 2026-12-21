@@ -547,7 +547,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     }
 }
 
-/** Nombre del archivo en el repositorio de fotos: «AYN Thor» → ayn-thor. */
+/** Convierte el nombre del modelo en el nombre de archivo de su foto. */
 internal fun photoName(model:String)=model.lowercase(java.util.Locale.ROOT).replace("+"," plus ").replace(Regex("[^a-z0-9]+"),"-").trim('-')
 // Repositorio aparte para que las fotos no pesen en la app; solo se baja la del equipo y queda en caché.
 private const val PHOTOS="https://raw.githubusercontent.com/joshhiie25/omnideck-fotos/main/"
@@ -556,14 +556,14 @@ private const val PHOTOS="https://raw.githubusercontent.com/joshhiie25/omnideck-
 @Composable private fun DevicePortrait(model:String,dual:Boolean){
     var loaded by remember(model){mutableStateOf(false)}
     Box(Modifier.size(150.dp,94.dp).clip(RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
-        if(!loaded)DeviceDrawing(model.contains("Thor",true),dual)
+        if(!loaded)DeviceDrawing(dual)
         coil.compose.AsyncImage(PHOTOS+photoName(model)+".jpg",model,Modifier.matchParentSize(),
             contentScale=ContentScale.Crop,onSuccess={loaded=true})
         if(loaded)Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Transparent,Color.Transparent,Rail.copy(.84f)))))
     }
 }
 
-@Composable private fun DeviceDrawing(thor:Boolean,dual:Boolean){
+@Composable private fun DeviceDrawing(dual:Boolean){
     val accent=Cyan
     Canvas(Modifier.size(116.dp,90.dp)){
         val unit=size.width/116f
@@ -580,7 +580,7 @@ private const val PHOTOS="https://raw.githubusercontent.com/joshhiie25/omnideck-
             shell(10f,2f,96f,35f,8f,Color(0xff657797))
             display(15f,5f,86f,29f)
         }
-        shell(4f,top,108f,43f,if(thor)9f else 15f,Color(0xff657797))
+        shell(4f,top,108f,43f,15f,Color(0xff657797))
         display(31f,top+4,54f,35f)
         for(x in listOf(18f,98f)){
             drawCircle(Color(0xff161e31),6*unit,androidx.compose.ui.geometry.Offset(x*unit,(top+14)*unit))

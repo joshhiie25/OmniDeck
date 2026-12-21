@@ -6,7 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 here = Path(__file__).resolve().parent
-assets = here.parent / 'app/src/main/assets'
+assets = here
 names = ['NEON DRIFT', 'SOL DE AMBAR', 'MAREA', 'ORBITA', 'BROTE', 'NIMBO']
 glyphs = {
  'A':'25755','B':'65656','C':'34443','D':'65556','E':'74647','F':'74644',
