@@ -4,8 +4,6 @@ import android.hardware.input.InputManager
 import android.content.SharedPreferences
 import android.view.InputDevice
 import android.view.KeyEvent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.focus.*
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -170,27 +168,29 @@ private fun pads():List<String> = InputDevice.getDeviceIds().toList().mapNotNull
 @Composable fun AvatarPicker(model:LibraryModel){
     var choosing by remember{mutableStateOf(false)}
     var preview by remember{mutableStateOf(false)}
-    val gallery=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
-        if(uri!=null)model.setAvatarFile(uri)
-    }
     val file=model.avatar.takeIf{it.startsWith("f:")}?.let{java.io.File(it.removePrefix("f:"))}
     Label("IMAGEN DE PERFIL")
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
-        Avatar(model.avatar,112.dp,Modifier.clip(CircleShape).combinedClickable(
-            onClickLabel="Cambiar imagen",onLongClickLabel="Ampliar imagen",
-            onLongClick=if(file==null)null else {{preview=true}},onClick={choosing=true}))
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Command(Ic.Image,"Cambiar imagen",compact=true,primary=false){choosing=true}
-            Tool(Ic.FolderOpen,"Abrir galería",size=36){gallery.launch("image/*")}
+    Box(Modifier.size(112.dp),contentAlignment=Alignment.Center){
+        val tap=if(file==null)Modifier else Modifier.clip(CircleShape).combinedClickable(
+            onClickLabel="Ampliar imagen",onLongClick={},onClick={preview=true})
+        Avatar(model.avatar,112.dp,tap)
+        val edit=Modifier.align(Alignment.BottomEnd).padding(end=4.dp,bottom=4.dp)
+            .size(36.dp).background(Panel,CircleShape).border(1.dp,Cyan,CircleShape)
+            .action(CircleShape){choosing=true}
+        Box(edit,contentAlignment=Alignment.Center){
+            Icon(Ic.Edit,"Editar imagen de perfil",Modifier.size(17.dp),tint=Cyan)
         }
     }
     if(choosing)AvatarCollections(model,close={choosing=false})
     if(preview && file!=null)Dialog(onDismissRequest={preview=false},
         properties=DialogProperties(usePlatformDefaultWidth=false)){
-        Box(Modifier.fillMaxWidth(.88f).widthIn(max=420.dp).heightIn(max=420.dp).aspectRatio(1f)
-            .clip(RoundedCornerShape(22.dp)).background(Panel)){
-            AnimatedAvatarImage(file,Modifier.matchParentSize(),ContentScale.Fit)
-            Tool(Ic.Close,"Cerrar imagen",Modifier.align(Alignment.TopEnd).padding(8.dp)){preview=false}
+        Box(Modifier.fillMaxWidth(.88f).widthIn(max=420.dp).heightIn(max=420.dp).aspectRatio(1f)){
+            Box(Modifier.matchParentSize().clip(CircleShape).background(Panel).border(1.dp,Stroke,CircleShape)
+                .action(CircleShape){preview=false},contentAlignment=Alignment.Center){
+                // A square at 70% fits wholly inside the circular preview.
+                AnimatedAvatarImage(file,Modifier.fillMaxSize(.70f),ContentScale.Fit)
+            }
+            Tool(Ic.Close,"Cerrar imagen",Modifier.align(Alignment.TopEnd)){preview=false}
         }
     }
 }

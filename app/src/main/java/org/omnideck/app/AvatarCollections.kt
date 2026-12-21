@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 private const val site="https://pfps.gg"
 private val collectionLink=Regex("""<a\s+href="(/collection/[a-zA-Z0-9-]+)"[^>]*\saria-label="([^"]+)"""")
@@ -44,16 +45,25 @@ private val avatarUrl=Regex("""https://cdn\.pfps\.gg/pfps/[a-zA-Z0-9._%+-]+\.(?:
 private data class AvatarCollection(val path:String,val title:String)
 
 private fun <T> readUrl(url:String,read:(InputStream)->T):T {
-    val connection=(URL(url).openConnection() as HttpURLConnection).apply{
-        connectTimeout=8000
-        readTimeout=10000
-        instanceFollowRedirects=false
-        setRequestProperty("User-Agent","OmniDeck/0.9.4")
+    var target=URL(url)
+    repeat(3){
+        val connection=(target.openConnection() as HttpURLConnection).apply{
+            connectTimeout=8000
+            readTimeout=10000
+            instanceFollowRedirects=false
+            setRequestProperty("User-Agent","OmniDeck/0.9.4")
+        }
+        try{
+            val status=connection.responseCode
+            if(status==200)return connection.inputStream.use(read)
+            check(status in listOf(301,302,303,307,308) && target.host=="pfps.gg"){"HTTP $status"}
+            val location=connection.getHeaderField("Location") ?: error("Sin destino")
+            target=URL(target,location)
+            check(target.protocol=="https" && target.host=="pfps.gg" && target.userInfo==null &&
+                target.port in listOf(-1,443)){"Destino inválido"}
+        }finally{connection.disconnect()}
     }
-    try {
-        check(connection.responseCode==200){"HTTP "+connection.responseCode}
-        return connection.inputStream.use(read)
-    }finally{connection.disconnect()}
+    error("Demasiadas redirecciones")
 }
 
 internal fun useAvatarUrl(url:String,read:(InputStream)->Unit){
@@ -104,17 +114,18 @@ private var sharedAvatarLoader:ImageLoader?=null
     var saving by remember{mutableStateOf(false)}
     var saveError by remember{mutableStateOf(false)}
     var query by remember{mutableStateOf("")}
-    val search=query.trim().normalized()
-    val matches=rows.filter{search in it.title.normalized() || search in it.path.normalized()}
-    val nearEnd by remember(matches.size,visible){
-        derivedStateOf{(list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0)>=minOf(visible,matches.size)-1}
+    val search=query.trim()
+    var searchImages by remember(search){mutableStateOf<List<String>?>(null)}
+    var searchFailed by remember(search){mutableStateOf(false)}
+    var searchRetry by remember(search){mutableIntStateOf(0)}
+    val nearEnd by remember(rows.size,visible){
+        derivedStateOf{(list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1)>=minOf(visible,rows.size)-1}
     }
-    LaunchedEffect(visible,retry,search,nextPage){
-        if(end || matches.size>=visible)return@LaunchedEffect
+    LaunchedEffect(visible,retry,nextPage,search.isEmpty()){
+        if(search.isNotEmpty() || end || rows.size>=visible)return@LaunchedEffect
         failed=false
         loading=true
         try{
-            if(search.isNotEmpty())delay(250)
             val content=html("/collections?page=$nextPage")
             val batch=collectionLink.findAll(content).map{
                 val title=android.text.Html.fromHtml(it.groupValues[2],0).toString().trim()
@@ -129,10 +140,21 @@ private var sharedAvatarLoader:ImageLoader?=null
         catch(_:Exception){failed=true}
         finally{loading=false}
     }
-    LaunchedEffect(nearEnd,matches.size,loading,failed,visible){
-        if(nearEnd && !loading && !failed && visible<=matches.size && (!end || visible<matches.size))visible+=4
+    LaunchedEffect(nearEnd,rows.size,loading,failed,visible,search.isEmpty()){
+        if(search.isEmpty() && nearEnd && !loading && !failed && visible<=rows.size &&
+            (!end || visible<rows.size))visible+=4
     }
-    LaunchedEffect(search){list.scrollToItem(0)}
+    LaunchedEffect(search,searchRetry){
+        list.scrollToItem(0)
+        if(search.isEmpty())return@LaunchedEffect
+        searchFailed=false
+        searchImages=null
+        try{
+            delay(300)
+            searchImages=avatarImages(html("/search?q="+URLEncoder.encode(search,"UTF-8")))
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){searchFailed=true}
+    }
     fun choose(url:String){
         if(saving)return
         saving=true
@@ -151,23 +173,39 @@ private var sharedAvatarLoader:ImageLoader?=null
                 Text("Imagen de perfil",Modifier.weight(1f),color=Ice,fontSize=21.sp,fontWeight=FontWeight.Bold)
                 Tool(Ic.Close,"Cerrar",size=36){if(!saving)close()}
             }
-            OutlinedTextField(query,{query=it;visible=4},Modifier.fillMaxWidth(),
-                enabled=!saving,singleLine=true,label={Text("Buscar colecciones")},
+            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),
+                enabled=!saving,singleLine=true,label={Text("Buscar imágenes")},
                 leadingIcon={Icon(Ic.Search,null)},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
-                trailingIcon={if(query.isNotEmpty())IconButton(onClick={query="";visible=4}){Icon(Ic.Close,"Borrar búsqueda")}})
+                trailingIcon={if(query.isNotEmpty())IconButton(onClick={query=""}){Icon(Ic.Close,"Borrar búsqueda")}})
             Text("Colecciones de pfps.gg",color=Muted,fontSize=13.sp)
             if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(saveError)Text("No se pudo guardar esa imagen.",color=Gold)
             LazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth(),state=list,
                 verticalArrangement=Arrangement.spacedBy(14.dp)){
-                items(matches.take(visible),key={it.path}){collection->
-                    AvatarCollectionRow(collection,loader,saving,::choose)
-                }
-                if(loading)item{CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)}
-                if(failed)item{TextButton(onClick={retry++}){Text("Reintentar colecciones")}}
-                if(!loading && !failed && end && matches.isEmpty())item{Text("No hay colecciones que coincidan.",color=Muted)}
-                if(!loading && !failed && (!end || visible<matches.size))item{
-                    TextButton(onClick={visible+=4}){Text("Ver más colecciones")}
+                if(search.isEmpty()){
+                    items(rows.take(visible),key={it.path}){collection->
+                        AvatarCollectionRow(collection,loader,saving,::choose)
+                    }
+                    if(loading)item{CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)}
+                    if(failed)item{TextButton(onClick={retry++}){Text("Reintentar colecciones")}}
+                    if(!loading && !failed && (!end || visible<rows.size))item{
+                        TextButton(onClick={visible+=4}){Text("Ver más colecciones")}
+                    }
+                }else{
+                    val found=searchImages
+                    when{
+                        searchFailed->item{TextButton(onClick={searchRetry++}){Text("Reintentar búsqueda")}}
+                        found==null->item{CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)}
+                        found.isEmpty()->item{Text("No encontramos imágenes para «$search».",color=Muted)}
+                        else->items(found.chunked(4),key={it.first()}){group->
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                for(url in group)key(url){
+                                    AvatarTile(url,loader,saving,::choose,Modifier.weight(1f))
+                                }
+                                repeat(4-group.size){Spacer(Modifier.weight(1f))}
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -182,8 +220,7 @@ private var sharedAvatarLoader:ImageLoader?=null
     LaunchedEffect(collection.path,retry){
         failed=false
         try{
-            avatars=imageLink.findAll(html(collection.path)).map{it.groupValues[1]}
-                .filter{avatarUrl.matches(it)}.distinct().toList()
+            avatars=avatarImages(html(collection.path))
         }catch(e:CancellationException){throw e}
         catch(_:Exception){failed=true}
     }
@@ -196,20 +233,29 @@ private var sharedAvatarLoader:ImageLoader?=null
             items.isEmpty()->Text("Colección sin imágenes disponibles",color=Muted,fontSize=12.sp)
             else->LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 items(items,key={it}){url->
-                    var ready by remember(url){mutableStateOf(false)}
-                    var error by remember(url){mutableStateOf(false)}
-                    val shape=RoundedCornerShape(12.dp)
-                    val tile=Modifier.size(76.dp).clip(shape).background(Glass).border(1.dp,Stroke,shape)
-                    Box(if(ready && !saving)tile.action(shape){choose(url)} else tile,contentAlignment=Alignment.Center){
-                        AsyncImage(url,"Elegir imagen",loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,
-                            onSuccess={ready=true},onError={error=true})
-                        if(error)Icon(Ic.BrokenImage,"No disponible",tint=Muted)
-                        else if(!ready)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp)
-                        if(url.endsWith(".gif",true))Text("GIF",Modifier.align(Alignment.BottomEnd).background(Ink).padding(3.dp),
-                            color=Ice,fontSize=9.sp)
-                    }
+                    AvatarTile(url,loader,saving,choose,Modifier.width(76.dp))
                 }
             }
         }
+    }
+}
+
+
+private fun avatarImages(content:String)=imageLink.findAll(content).map{it.groupValues[1]}
+    .filter{avatarUrl.matches(it)}.distinct().toList()
+
+@Composable private fun AvatarTile(url:String,loader:ImageLoader,saving:Boolean,
+    choose:(String)->Unit,modifier:Modifier){
+    var ready by remember(url){mutableStateOf(false)}
+    var error by remember(url){mutableStateOf(false)}
+    val shape=RoundedCornerShape(12.dp)
+    val tile=modifier.aspectRatio(1f).clip(shape).background(Glass).border(1.dp,Stroke,shape)
+    Box(if(ready && !saving)tile.action(shape){choose(url)} else tile,contentAlignment=Alignment.Center){
+        AsyncImage(url,"Elegir imagen",loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,
+            onSuccess={ready=true},onError={error=true})
+        if(error)Icon(Ic.BrokenImage,"No disponible",tint=Muted)
+        else if(!ready)CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp)
+        if(url.endsWith(".gif",true))Text("GIF",Modifier.align(Alignment.BottomEnd).background(Ink).padding(3.dp),
+            color=Ice,fontSize=9.sp)
     }
 }
