@@ -95,13 +95,14 @@ internal object Arcade {
     }
 
     /** Direcciones de imagen candidatas (sin comprobar que existan) para el set [stem] de un juego arcade. */
-    fun urls(ctx: Context, stem: String, kind: ArtKind, only: List<String>? = null): List<String> {
+    fun urls(ctx: Context, stem: String, kind: ArtKind, only: List<String>? = null, naomi:Boolean=false): List<String> {
         val dirs = only ?: if (kind == ArtKind.Cover) listOf("Named_Boxarts") else listOf("Named_Titles", "Named_Snaps")
         val out = LinkedHashSet<String>()
         for (s in sources) {
             val title = runCatching { catalog(ctx, s)[stem.lowercase()] }.getOrNull() ?: continue
-            for (n in thumbNames(title)) for (d in dirs)
-                out += "https://raw.githubusercontent.com/libretro-thumbnails/${s.repo}/master/$d/" + URLEncoder.encode(n, "UTF-8").replace("+", "%20") + ".png"
+            val repos=if(naomi)listOf("Sega_-_Naomi",s.repo) else listOf(s.repo)
+            for (repo in repos) for (n in thumbNames(title)) for (d in dirs)
+                out += "https://raw.githubusercontent.com/libretro-thumbnails/$repo/master/$d/" + URLEncoder.encode(n, "UTF-8").replace("+", "%20") + ".png"
         }
         return out.toList()
     }
@@ -119,7 +120,9 @@ internal object Arcade {
     }.getOrNull()
 
     /** Imágenes que existen de verdad, sin repetir: una variante por carpeta y catálogo, y se descartan las de igual tamaño. */
-    fun existing(ctx: Context, stem: String, kind: ArtKind): List<String> {
+    fun existing(ctx: Context, stem: String, kind: ArtKind, naomi:Boolean=false): List<String> {
+        if(naomi)return urls(ctx,stem,kind,naomi=true).mapNotNull{url->probe(url)?.let{it to url}}
+            .distinctBy{it.first}.map{it.second}
         val dirs = if (kind == ArtKind.Cover) listOf("Named_Boxarts") else listOf("Named_Titles", "Named_Snaps")
         val found = LinkedHashMap<Long, String>()
         for (s in sources) {

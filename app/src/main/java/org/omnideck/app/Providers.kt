@@ -103,7 +103,9 @@ fun searchTitle(raw: String) = raw.replace(Regex("""\[[^]]*]|\([^)]*\)"""), " ")
 private val tgdbPlatform = mapOf("GB" to 4, "GBC" to 41, "GBA" to 5, "NES" to 7, "SNES" to 6, "NDS" to 8, "N64" to 3, "MD" to 36, "PS1" to 10, "PS2" to 11, "PSP" to 13,
     "PCE" to 34, "LNX" to 4924, "NGP" to 4922, "NGC" to 4923, "WS" to 4925, "WSC" to 4926, "NSW" to 4971, "WIIU" to 38, "ARC" to 23)
 private val igdbPlatform = mapOf("GB" to 33, "GBC" to 22, "GBA" to 24, "NES" to 18, "SNES" to 19, "NDS" to 20, "N64" to 4, "MD" to 29, "PS1" to 7, "PS2" to 8, "PSP" to 38,
-    "PCE" to 86, "LNX" to 61, "NGP" to 119, "NGC" to 120, "WS" to 57, "WSC" to 123, "NSW" to 130, "WIIU" to 41, "ARC" to 52)
+    "PCE" to 86, "LNX" to 61, "NGP" to 119, "NGC" to 120, "WS" to 57, "WSC" to 123, "NSW" to 130, "WIIU" to 41, "ARC" to 52,
+    "GC" to 21, "WII" to 5, "3DS" to 37, "DC" to 23, "SAT" to 32, "VITA" to 46,
+    "SMS" to 64, "GG" to 35)
 
 private fun secret(c: Context, k: String) = Secrets.get(c, k)
 fun connected(c: Context, s: ArtSource) = when (s) {
@@ -138,7 +140,14 @@ private val lrFolder = mapOf("GB" to "Nintendo_-_Game_Boy", "GBC" to "Nintendo_-
     "NES" to "Nintendo_-_Nintendo_Entertainment_System", "SNES" to "Nintendo_-_Super_Nintendo_Entertainment_System",
     "NDS" to "Nintendo_-_Nintendo_DS", "N64" to "Nintendo_-_Nintendo_64", "MD" to "Sega_-_Mega_Drive_-_Genesis", "PS1" to "Sony_-_PlayStation", "PS2" to "Sony_-_PlayStation_2", "PSP" to "Sony_-_PlayStation_Portable",
     "PCE" to "NEC_-_PC_Engine_-_TurboGrafx_16", "LNX" to "Atari_-_Lynx", "NGP" to "SNK_-_Neo_Geo_Pocket", "NGC" to "SNK_-_Neo_Geo_Pocket_Color",
-    "WS" to "Bandai_-_WonderSwan", "WSC" to "Bandai_-_WonderSwan_Color")
+    "WS" to "Bandai_-_WonderSwan", "WSC" to "Bandai_-_WonderSwan_Color",
+    "GC" to "Nintendo_-_GameCube", "WII" to "Nintendo_-_Wii",
+    "3DS" to "Nintendo_-_Nintendo_3DS", "DC" to "Sega_-_Dreamcast",
+    "SAT" to "Sega_-_Saturn", "VITA" to "Sony_-_PlayStation_Vita",
+    "SMS" to "Sega_-_Master_System_-_Mark_III", "GG" to "Sega_-_Game_Gear",
+    "SCD" to "Sega_-_Mega-CD_-_Sega_CD", "PCECD" to "NEC_-_PC_Engine_CD_-_TurboGrafx-CD")
+
+internal val titleLookupSystems=setOf("GC","WII","3DS","DC","SAT","VITA","SCD","PCECD")
 
 /** Miniaturas de Libretro para el nombre de catálogo exacto del juego (se conoce tras «Portadas e información»). */
 fun libretroUrls(system: String, catalogName: String?, kind: ArtKind): List<String> {
@@ -152,6 +161,10 @@ fun libretroUrls(system: String, catalogName: String?, kind: ArtKind): List<Stri
             listOf(name,alternate,"$base (USA)","$base (Europe)").distinct()
         }
         system=="PS2" && '(' !in name -> listOf(name,"$name (USA)","$name (Europe)")
+        system in titleLookupSystems -> {
+            val base=name.substringBefore(" (").substringBefore(" [").trim()
+            listOf(name,"$base (USA)","$base (Europe)","$base (Japan)","$base (World)",base).distinct()
+        }
         else -> listOf(name)
     }
     return names.flatMap{candidate->dirs.map{"$LR$folder/master/$it/${enc(candidate)}.png"}}
@@ -172,8 +185,8 @@ fun candidates(c: Context, game: Game, title: String, catalog: String?, kind: Ar
             val entry=SwitchArt.find(game.title) ?: SwitchArt.find(title)
             listOfNotNull(if(kind==ArtKind.Cover)entry?.cover else entry?.banner)
         }
-        ArtSource.Libretro -> if (game.system == "ARC")
-            Arcade.run { catalog(c, sources[0]); existing(c, game.title, kind) } // sin catálogo ni red: propaga el error
+        ArtSource.Libretro -> if (game.system in arcadeSystems)
+            Arcade.run { catalog(c, sources[0]); existing(c, game.title, kind, game.system=="NAOMI") } // sin catálogo ni red: propaga el error
         else libretroUrls(game.system, catalog ?: game.title, kind)
         ArtSource.SteamGridDB -> {
             val h = mapOf("Authorization" to "Bearer " + (secret(c, Secrets.SGDB) ?: return emptyList()))

@@ -16,7 +16,8 @@ val platforms=mapOf("GB" to "Nintendo - Game Boy","GBC" to "Nintendo - Game Boy 
     "N64" to "Nintendo - Nintendo 64","MD" to "Sega - Mega Drive - Genesis","PS1" to "Sony - PlayStation",
     "PCE" to "NEC - PC Engine - TurboGrafx 16","LNX" to "Atari - Lynx",
     "NGP" to "SNK - Neo Geo Pocket","NGC" to "SNK - Neo Geo Pocket Color",
-    "WS" to "Bandai - WonderSwan","WSC" to "Bandai - WonderSwan Color")
+    "WS" to "Bandai - WonderSwan","WSC" to "Bandai - WonderSwan Color",
+    "SMS" to "Sega - Master System - Mark III","GG" to "Sega - Game Gear")
 
 /** Nombre sin etiquetas de ROM: «Super Mario Bros 3 (U) (PRG 1) [h2]» → «Super Mario Bros 3». */
 fun prettyTitle(raw:String)=raw.replace(Regex("""\s*(\([^)]*\)|\[[^\]]*])"""),"").replace(Regex("\\s+")," ").trim().ifBlank{raw}
@@ -181,7 +182,7 @@ class Media(private val context:Context) {
             runCatching{SwitchArt.find(g.title) ?: SwitchArt.find(title)}.getOrNull() else null
         val summary=facts?.summary?.takeIf{it.isNotBlank()} ?: nintendo?.description
         val json=File(dir,g.id+".json")
-        val wiki=if(summary==null && Hasheous.enabled(context) && g.system in setOf("NSW","PS2","PSP"))
+        val wiki=if(summary==null && Hasheous.enabled(context) && (g.system in setOf("NSW","PS2","PSP") || g.system in titleLookupSystems))
             runCatching{Hasheous.byTitle(context,g,title)}.getOrNull() else null
         if(wiki!=null){
             val data=runCatching{JSONObject(json.readText())}.getOrElse{JSONObject()}
@@ -196,7 +197,7 @@ class Media(private val context:Context) {
                 .put("details",existing?.details?.takeIf{it.isNotBlank()} ?: facts?.line.orEmpty())
                 .put("providerSummary",summary.take(1400)).put("providerSource",if(nintendo!=null)"Nintendo eShop" else "IGDB").toString())
         }else{
-            if(g.system in setOf("ARC","NSW","PS2","PSP") || !Hasheous.enabled(context) ||
+            if(g.system in setOf("NSW","PS2","PSP") || g.system in arcadeSystems || g.system in titleLookupSystems || !Hasheous.enabled(context) ||
                 runCatching{Hasheous.describe(context,g,dir)}.getOrNull()==null)return existing
             if(!json.isFile)json.writeText(JSONObject().put("title",prettyTitle(title)).put("details","").toString())
         }
@@ -217,7 +218,7 @@ class Media(private val context:Context) {
                 findCatalogName(g,g.title)
             }else catalogName(g)
             if(g.cover==null && !art.isFile){
-                if(g.system in setOf("PS2","PSP")){
+                if(g.system in setOf("PS2","PSP") || g.system in titleLookupSystems){
                     if(!stage(g,"Portada","Libretro"))return
                     for(url in libretroUrls(g.system,catalog ?: g.title,ArtKind.Cover)){
                         if(runCatching{download(url,art,6000000,true)}.isSuccess)break
@@ -239,7 +240,7 @@ class Media(private val context:Context) {
             val logoFile=File(dir,g.id+"-logo.png")
             if(!logoFile.isFile){
                 if(!stage(g,"Logo","Libretro y fuentes conectadas"))return
-                val logoUrls=if(g.system=="ARC")Arcade.urls(context,g.title,ArtKind.Cover,listOf("Named_Logos"))
+                val logoUrls=if(g.system in arcadeSystems)Arcade.urls(context,g.title,ArtKind.Cover,listOf("Named_Logos"),g.system=="NAOMI")
                     else if(g.system=="PSP")emptyList()
                     else libretroUrls(g.system,catalog ?: g.title,ArtKind.Cover)
                         .map{it.replace("/Named_Boxarts/","/Named_Logos/")}
@@ -258,14 +259,15 @@ class Media(private val context:Context) {
                 }
                 if(target.isFile)background(g,target.toUri().toString())
             }
-            if(g.system=="NSW" || (g.system!="ARC" && Hasheous.enabled(context)) || ArtSource.IGDB in artSources){
+            if(g.system=="NSW" || (g.system !in arcadeSystems && Hasheous.enabled(context)) || ArtSource.IGDB in artSources){
                 if(!stage(g,"Descripción","Fuentes conectadas"))return
                 findDescription(g,if(g.system=="PSP")pspSearchTitle(title) else title)
             }
             cached(g)?.let{result[g.id]=it;emit(g.id,it)}
         }
-        for((system,group) in games.groupBy{it.system}.toList().sortedBy{it.first=="ARC"}) {
-            if(system=="ARC"){
+        for((system,group) in games.groupBy{it.system}.toList().sortedBy{it.first in arcadeSystems}) {
+            if(system in arcadeSystems){
+                val naomi=system=="NAOMI"
                 // los sets de MAME/FBNeo se traducen a su título con el catálogo de Libretro (ver Arcade.kt)
                 stage(null,"Catálogo de Arcade","Libretro")
                 val arcadeCatalog=runCatching{Arcade.catalog(context,Arcade.sources[0])}.isSuccess
@@ -280,11 +282,11 @@ class Media(private val context:Context) {
                     if(title==null){fallback(g,g.title);continue}
                     if(g.cover==null && !art.isFile){
                         if(!stage(g,"Portada","Libretro"))continue
-                        for(u in Arcade.urls(context,g.title,ArtKind.Cover)){ if(runCatching{download(u,art,6000000,true)}.isSuccess)break }
+                        for(u in Arcade.urls(context,g.title,ArtKind.Cover,naomi=naomi)){ if(runCatching{download(u,art,6000000,true)}.isSuccess)break }
                     }
                     if(!logoDone && !stage(g,"Logo","Libretro"))continue
-                    logo(g,Arcade.urls(context,g.title,ArtKind.Cover,listOf("Named_Logos")))
-                    json.writeText(JSONObject().put("title",title).put("details",listOfNotNull(Arcade.meta(context,g.title),"Arcade").joinToString("  ·  ")).toString())
+                    logo(g,Arcade.urls(context,g.title,ArtKind.Cover,listOf("Named_Logos"),naomi))
+                    json.writeText(JSONObject().put("title",title).put("details",listOfNotNull(Arcade.meta(context,g.title),systems.getValue(system)).joinToString("  ·  ")).toString())
                     cached(g)?.let{result[g.id]=it;emit(g.id,it)}
                     fallback(g,title)
                 }

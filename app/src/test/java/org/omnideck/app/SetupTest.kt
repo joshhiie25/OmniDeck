@@ -37,6 +37,26 @@ class SetupTest {
         assertNull(resolveProfile("SNES","ask",first+choice))
     }
 
+    @Test fun automaticDownloadsRequireGamesAndCompatibleMissingApps(){
+        val abis=listOf("arm64-v8a")
+        val installed=mapOf("NDS" to setOf("me.magnum.melonds"))
+        val choices=mapOf("MD" to "ask","SNES" to "com.explusalpha.Snes9x")
+        val plan=emulatorPlan(setOf("GBA","PSP","NDS","MD","SNES","PS1","WIIU"),
+            {choices[it] ?: "auto"},{installed[it].orEmpty()},abis,29).toMap()
+        assertEquals(mapOf("GBA" to "com.explusalpha.GbaEmu","PSP" to "org.ppsspp.ppsspp","PS1" to duckStationId),
+            plan.mapValues{it.value.id})
+        assertTrue(emulatorPlan(emptySet(),{"auto"},{emptySet()},abis,36).isEmpty())
+    }
+    @Test fun newEmulatorsRespectLibraryAndArchitecture(){
+        val systems=setOf("GC","WII","3DS","DC")
+        val arm64=emulatorPlan(systems,{"auto"},{emptySet()},listOf("arm64-v8a"),36)
+        assertEquals(listOf(dolphinId,dolphinId,azaharId,flycastId),arm64.map{it.second.id})
+        val arm32=emulatorPlan(systems,{"auto"},{emptySet()},listOf("armeabi-v7a"),36)
+        assertEquals(listOf(flycastId),arm32.map{it.second.id})
+        val installed=emulatorPlan(systems,{"auto"},{setOf(dolphinId,azaharPlayId)},listOf("arm64-v8a"),36)
+        assertEquals(listOf(flycastId),installed.map{it.second.id})
+    }
+
     // El repositorio de fotos usa estos mismos nombres.
     @Test fun photoNamesMatchTheRepository(){
         assertEquals("ayn-thor",photoName("AYN Thor"))

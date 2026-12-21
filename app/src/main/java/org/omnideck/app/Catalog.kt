@@ -12,7 +12,13 @@ val systems = linkedMapOf("GB" to "Game Boy", "GBC" to "Game Boy Color", "GBA" t
     "NES" to "NES", "SNES" to "Super Nintendo", "NDS" to "Nintendo DS", "N64" to "Nintendo 64",
     "MD" to "Mega Drive","PS1" to "PlayStation","PS2" to "PlayStation 2","PSP" to "PlayStation Portable","PCE" to "PC Engine","LNX" to "Atari Lynx",
     "NGP" to "Neo Geo Pocket","NGC" to "Neo Geo Pocket Color","WS" to "WonderSwan","WSC" to "WonderSwan Color",
-    "NSW" to "Nintendo Switch","WIIU" to "Nintendo Wii U","ARC" to "Arcade")
+    "NSW" to "Nintendo Switch","WIIU" to "Nintendo Wii U","ARC" to "Arcade",
+    "GC" to "Nintendo GameCube","WII" to "Nintendo Wii","3DS" to "Nintendo 3DS","DC" to "Sega Dreamcast",
+    "SAT" to "Sega Saturn","VITA" to "PlayStation Vita",
+    "SMS" to "Sega Master System","GG" to "Sega Game Gear","NAOMI" to "Sega Naomi",
+    "SCD" to "Sega CD","PCECD" to "PC Engine CD","AW" to "Sammy Atomiswave")
+
+internal val arcadeSystems=setOf("ARC","NAOMI","AW")
 
 fun systemFor(name: String) = when (name.substringAfterLast('.', "").lowercase()) {
     "gb" -> "GB"
@@ -31,6 +37,13 @@ fun systemFor(name: String) = when (name.substringAfterLast('.', "").lowercase()
     "md", "gen" -> "MD"
     "nsp", "xci", "nro" -> "NSW"
     "wua", "wud", "wux", "wuhb", "rpx" -> "WIIU"
+    "gcm" -> "GC"
+    "wbfs", "wad" -> "WII"
+    "3ds", "cci", "cxi", "3dsx" -> "3DS"
+    "cdi", "gdi" -> "DC"
+    "psvita", "vpk" -> "VITA"
+    "sms" -> "SMS"
+    "gg" -> "GG"
     else -> null
 }
 
@@ -44,6 +57,19 @@ fun systemForFolder(name: String): String? = when (name.lowercase().trim()) {
     "ps2", "playstation2", "playstation 2", "sony playstation 2", "sony - playstation 2" -> "PS2"
     "gba", "gameboyadvance" -> "GBA"
     "n64", "nintendo64" -> "N64"
+    "gc", "gamecube", "nintendo gamecube", "nintendo - gamecube" -> "GC"
+    "wii", "nintendo wii", "nintendo - wii" -> "WII"
+    "3ds", "n3ds", "nintendo 3ds", "nintendo - nintendo 3ds" -> "3DS"
+    "dc", "dreamcast", "sega dreamcast", "sega - dreamcast" -> "DC"
+    "sat", "saturn", "segasaturn", "sega saturn", "sega - saturn" -> "SAT"
+    "vita", "psvita", "playstation vita", "sony - playstation vita" -> "VITA"
+    "sms", "mastersystem", "master system", "sega master system", "sega - master system - mark iii" -> "SMS"
+    "gg", "gamegear", "game gear", "sega game gear", "sega - game gear" -> "GG"
+    "naomi", "sega naomi", "sega - naomi" -> "NAOMI"
+    "segacd", "sega cd", "scd", "megacd", "mega cd", "mega-cd", "sega - mega-cd - sega cd" -> "SCD"
+    "pcecd", "pcenginecd", "pc engine cd", "pc engine cd-rom2", "tgcd", "turbografxcd", "turbografx-cd",
+    "nec - pc engine cd - turbografx-cd" -> "PCECD"
+    "aw", "atomiswave", "sammy atomiswave", "sammy - atomiswave" -> "AW"
     "pce", "pcengine", "tg16", "turbografx16" -> "PCE"
     "mame", "mame2003", "mame2010", "fbneo", "fba", "neogeo", "arcade" -> "ARC"
     else -> null
@@ -51,15 +77,23 @@ fun systemForFolder(name: String): String? = when (name.lowercase().trim()) {
 
 /** Sistema de un archivo: por extensión y, para ZIP (y .bin de Mega Drive), por la carpeta que lo contiene. */
 fun systemFor(name: String, folderHint: String?): String? = systemFor(name) ?: when (name.substringAfterLast('.', "").lowercase()) {
-    "zip" -> folderHint.takeIf { name.lowercase() != "neogeo.zip" && it !in setOf("PS1","PS2") }
+    "zip", "7z" -> folderHint.takeIf {
+        val stem=name.substringBeforeLast('.').lowercase()
+        val bootArchive=stem=="neogeo" || it in arcadeSystems && stem=="awbios" ||
+            it=="NAOMI" && stem in setOf("naomi","naomi2","naomigd","hod2bios","f355bios","f355dlx","airlbios")
+        !bootArchive && if(name.endsWith(".7z",true))it in arcadeSystems
+        else it !in setOf("PS1","PS2","GC","WII","3DS","DC","SAT","VITA","SCD","PCECD")
+    }
     // Los discos de PlayStation solo se reconocen dentro de una carpeta psx/ps1; el .bin suelto no (se juega desde su .cue).
-    "cue", "img" -> folderHint.takeIf { it in setOf("PS1","PS2") }
-    "iso", "chd" -> folderHint.takeIf { it in setOf("PS1","PS2","PSP") }
+    "cue" -> folderHint.takeIf { it in setOf("PS1","PS2","DC","SAT","SCD","PCECD") }
+    "img" -> folderHint.takeIf { it in setOf("PS1","PS2") }
+    "iso" -> folderHint.takeIf { it in setOf("PS1","PS2","PSP","GC","WII","SCD") }
+    "chd" -> folderHint.takeIf { it in setOf("PS1","PS2","PSP","DC","SAT","SCD","PCECD") }
+    "rvz", "wia", "gcz" -> folderHint.takeIf { it=="GC" || it=="WII" }
     "pbp" -> folderHint.takeIf { it in setOf("PS1","PSP") }
     "cso" -> folderHint.takeIf { it in setOf("PS2","PSP") }
     "zso" -> folderHint.takeIf { it=="PSP" }
     "gz" -> folderHint.takeIf { it=="PS2" }
-    "7z" -> folderHint.takeIf { it == "ARC" }
     "bin", "smd" -> folderHint.takeIf { it == "MD" }
     else -> null
 }
@@ -90,8 +124,8 @@ val guides = listOf(
 )
 
 /** Sistemas con núcleo Libretro integrado en OmniDeck. */
-val internalSystems = setOf("GB", "GBC", "GBA", "NES", "SNES", "MD", "PS1")
-fun coreName(system: String) = when (system) { "GBA" -> "mGBA"; "NES" -> "FCEUmm"; "SNES" -> "bsnes"; "MD" -> "ClownMDEmu"; "PS1" -> "PCSX ReARMed"; else -> "Gearboy" }
+val internalSystems = setOf("GB", "GBC", "GBA", "NES", "SNES", "MD", "PS1", "SMS", "GG")
+fun coreName(system: String) = when (system) { "GBA" -> "mGBA"; "NES" -> "FCEUmm"; "SNES" -> "bsnes"; "MD" -> "ClownMDEmu"; "PS1" -> "PCSX ReARMed"; "SMS","GG" -> "SMS Plus GX"; else -> "Gearboy" }
 
 @Entity(tableName = "games")
 data class Game(

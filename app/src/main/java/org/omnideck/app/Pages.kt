@@ -187,6 +187,7 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
     var confirm by remember { mutableStateOf(false) }
     var licenses by remember { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var category by rememberSaveable { mutableIntStateOf(0) }
     fun back(){page=if(page?.startsWith("core:")==true) "emulacion" else null}
     androidx.activity.compose.BackHandler(page!=null){back()}
     val ctx=LocalContext.current
@@ -209,7 +210,7 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
             MenuItem(Ic.Info,titles.getValue("acerca"),"v"+appVersion(ctx),"acerca"))+
             listOfNotNull(MenuItem(Ic.Settings,"Modo avanzado","Vinculación del dispositivo","avanzado").takeIf{AdbAccess.supported}))
     val settingsScroll=rememberScrollState()
-    LaunchedEffect(page){settingsScroll.scrollTo(0)}
+    LaunchedEffect(page,category){settingsScroll.scrollTo(0)}
     Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).padding(if(wide) 24.dp else 16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
@@ -219,6 +220,17 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
             Text(title,fontSize=if(wide) 27.sp else 22.sp,fontWeight=FontWeight.Bold,color=Ice)
         }
         if(page==null){
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                groups.forEachIndexed{index,group->
+                    val active=category==index
+                    val shape=RoundedCornerShape(16.dp)
+                    Text(group.first,Modifier
+                        .background(if(active) Cyan.copy(.15f) else Glass,shape)
+                        .border(1.dp,if(active) Cyan else Stroke,shape)
+                        .action(shape){category=index}.padding(horizontal=16.dp,vertical=12.dp),
+                        color=if(active) Cyan else Ice,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                }
+            }
             val ready=listOf(path!=null,profiles.keys.any{ctx.detect(it).isNotEmpty()},
                 InputDevice.getDeviceIds().any{InputDevice.getDevice(it)?.let{d->!d.isVirtual && d.supportsSource(InputDevice.SOURCE_GAMEPAD)}==true})
             val done=ready.count{it}
@@ -241,10 +253,9 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
                     .wrapContentHeight(Alignment.CenterVertically).padding(horizontal=18.dp),color=Ice,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
             }
             @Composable fun Group(g:Pair<String,List<MenuItem>>){
-                Label(g.first)
                 for(e in g.second) SettingCard(e.icon,e.title,e.hint,if(e.run!=null) "Abrir" else "Administrar"){ e.run?.invoke() ?: run{page=e.page} }
             }
-            Column(verticalArrangement=Arrangement.spacedBy(10.dp)){ groups.forEach{ Group(it); Spacer(Modifier.height(4.dp)) } }
+            Group(groups[category])
         } else {
             when(page){
                 "biblioteca"->{

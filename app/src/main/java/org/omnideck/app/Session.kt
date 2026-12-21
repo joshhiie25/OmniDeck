@@ -102,11 +102,36 @@ internal object Ps1Core:Engine {
     external override fun rate():Int
     external override fun period():Long
 }
+internal object SmsCore:Engine {
+    init { System.loadLibrary("omnideck") }
+    external override fun open(rom:ByteArray, colors:Int):Boolean
+    external override fun step(screen:Bitmap, audio:ShortArray, mask:Int):Int
+    external override fun snapshot(type:Int):ByteArray?
+    external override fun restore(type:Int,data:ByteArray):Boolean
+    external override fun pads(p2:Int,p3:Int,p4:Int)
+    external override fun reset()
+    external override fun close()
+    external override fun rate():Int
+    external override fun period():Long
+}
+internal object GgCore:Engine {
+    init { System.loadLibrary("omnideck") }
+    external override fun open(rom:ByteArray, colors:Int):Boolean
+    external override fun step(screen:Bitmap, audio:ShortArray, mask:Int):Int
+    external override fun snapshot(type:Int):ByteArray?
+    external override fun restore(type:Int,data:ByteArray):Boolean
+    external override fun pads(p2:Int,p3:Int,p4:Int)
+    external override fun reset()
+    external override fun close()
+    external override fun rate():Int
+    external override fun period():Long
+}
 internal fun frameFor(system:String?):Bitmap=when(system){
     "SNES"->createBitmap(256,224,Bitmap.Config.RGB_565)
     "MD"->createBitmap(320,224,Bitmap.Config.RGB_565)
     "GBA"->createBitmap(240,160,Bitmap.Config.RGB_565)
     "NES"->createBitmap(256,240,Bitmap.Config.RGB_565)
+    "SMS"->createBitmap(256,192,Bitmap.Config.RGB_565)
     "PS1"->createBitmap(640,480,Bitmap.Config.RGB_565)
     else->createBitmap(160,144,Bitmap.Config.RGB_565)
 }
@@ -193,13 +218,13 @@ class Session(private val screen:Pixels,private val id:String,
                 val dao=Catalog.dao(app)
                 val g=runBlocking { dao.find(id) } ?: kotlin.error("Juego ausente")
                 val prefs=app.getSharedPreferences("deck",Context.MODE_PRIVATE)
-                engine=when(g.system){"GBA"->GbaCore;"NES"->NesCore;"SNES"->SnesCore;"MD"->MdCore;"PS1"->Ps1Core;else->Core}
+                engine=when(g.system){"GBA"->GbaCore;"NES"->NesCore;"SNES"->SnesCore;"MD"->MdCore;"PS1"->Ps1Core;"SMS"->SmsCore;"GG"->GgCore;else->Core}
                 val max=if(g.system=="GB" || g.system=="GBC") 8388608 else 33554432
                 // El disco de PlayStation no se carga en memoria: el núcleo lo lee por ruta (enlaces a los archivos abiertos).
                 val data=if(g.system=="PS1") prepareDisc(app,g).also{disc=it}.path.toByteArray()
                     else if(g.demo>=0) app.assets.open(g.location).use{it.readCart(max)}
                     else romFromZip(requireNotNull(app.contentResolver.openInputStream(g.location.toUri())).use{it.readCart(max)},max)
-                require(when(g.system){"GBA"->inspectGba(data);"NES"->inspectNes(data);"SNES"->inspectSnes(data);"MD"->inspectMd(data);"PS1"->true;else->inspect(data)==g.system && sha(data)==id.removePrefix("demo-")})
+                require(when(g.system){"GBA"->inspectGba(data);"NES"->inspectNes(data);"SNES"->inspectSnes(data);"MD"->inspectMd(data);"SMS","GG"->data.size in 8192..4194304;"PS1"->true;else->inspect(data)==g.system && sha(data)==id.removePrefix("demo-")})
                 if(closed) return@execute
                 applyBios(app)
                 val profile=app.profile(g.id,g.system)

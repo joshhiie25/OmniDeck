@@ -18,6 +18,15 @@
         <package android:name="com.explusalpha.Snes9xPlus"/>
         <package android:name="com.explusalpha.MdEmu"/>
         <package android:name="com.PceEmu"/>
+        <package android:name="com.explusalpha.GbcEmu"/>
+        <package android:name="org.dolphinemu.dolphinemu"/>
+        <package android:name="org.azahar_emu.azahar"/>
+        <package android:name="io.github.lime3ds.android"/>
+        <package android:name="com.flycast.emulator"/>
+        <package android:name="com.explusalpha.SaturnEmu"/>
+        <package android:name="com.github.stenzek.duckstation"/>
+        <package android:name="org.vita3k.emulator"/>
+        <package android:name="com.fms.mg"/>
         <package android:name="com.explusalpha.LynxEmu"/>
         <package android:name="com.explusalpha.NgpEmu"/>
         <package android:name="com.explusalpha.SwanEmu"/>

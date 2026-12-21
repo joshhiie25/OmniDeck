@@ -538,7 +538,7 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
             scanning=null
         }
     }
-    fun scan(uri: Uri) {
+    fun scan(uri: Uri, prepareEmulators:Boolean=true) {
         if (scanning!=null) return
         scanning=0
         viewModelScope.launch {
@@ -557,6 +557,12 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
                     root=uri.toString()
                     prefs.edit { putString("folder",root) }
                     if (previous!=root) release(previous)
+                      if(prepareEmulators){
+                          val app=getApplication<Application>()
+                          val plan=emulatorPlan(result.games.map{it.system}.toSet(),app::choice,app::detect,
+                              android.os.Build.SUPPORTED_ABIS.toList(),android.os.Build.VERSION.SDK_INT)
+                          for((system,emulator) in plan)startEmulatorDownload(app,system,emulator.id,automatic=true)
+                      }
                     messages.emit("Juegos en la carpeta · ${result.games.size}" +
                         if(result.skipped>0) "   Omitidos o duplicados · ${result.skipped}" else "")
                 }

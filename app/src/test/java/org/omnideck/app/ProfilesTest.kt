@@ -17,11 +17,11 @@ class ProfilesTest {
         assertNull(resolveProfile("NDS","ask",both))
     }
     @Test fun allExternalSystemsHaveProfiles(){
-        assertEquals(systems.keys-setOf("GB","GBC","PS1"),profiles.keys)
+        assertEquals(systems.keys,profiles.keys)
         val manifest=java.io.File("src/main/AndroidManifest.xml").readText()
-        profiles.forEach { (system,apps) ->
-            assertTrue(sourceFor(system).startsWith("https://"))
-            apps.forEach { assertTrue(manifest.contains("\""+it.id+"\"")) }
+        profiles.values.flatten().forEach { app ->
+            assertTrue(emulatorSource(app.id).startsWith("https://"))
+            assertTrue(manifest.contains("\""+app.id+"\""))
         }
     }
 }

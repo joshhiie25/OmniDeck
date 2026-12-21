@@ -1,5 +1,9 @@
 # OmniDeck
 
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/joshhiie25/OmniDeck/releases)
+[![Licencia GPL-3.0-or-later](https://img.shields.io/badge/licencia-GPL--3.0--or--later-blue)](LICENSE)
+[![Patreon · ArtJosh](https://img.shields.io/badge/Patreon-ArtJosh-FF424D?logo=patreon&logoColor=white)](https://www.patreon.com/c/ArtJosh)
+
 OmniDeck es una biblioteca de juegos locales y un lanzador de emuladores de código abierto para teléfonos, tabletas y consolas portátiles con Android 8.0 o posterior. Reúne tus juegos en una interfaz que puedes navegar con el mando o la pantalla táctil. Si Android detecta una segunda pantalla compatible, OmniDeck puede usarla para el asistente, la navegación y el progreso de las descargas.
 
 ## Cómo funciona
@@ -45,6 +49,8 @@ En macOS o Linux, usa el mismo comando con `sh gradlew` en lugar de `.\gradlew.b
 
 ## Versiones y licencia
 
-Las novedades de cada publicación se documentan en [GitHub Releases](https://github.com/joshhiie25/OmniDeck/releases).
+Las novedades se documentan con cada publicación en [GitHub Releases](https://github.com/joshhiie25/OmniDeck/releases). El código de las compilaciones se identifica en [Etiquetas](https://github.com/joshhiie25/OmniDeck/tags).
+
+Puedes seguir los avances y apoyar el desarrollo en [Patreon · ArtJosh](https://www.patreon.com/c/ArtJosh).
 
 El código de OmniDeck se distribuye bajo [GPL-3.0-or-later](LICENSE). Los componentes de terceros conservan sus licencias y avisos de autoría. Consulta los [créditos](docs/Creditos.md).

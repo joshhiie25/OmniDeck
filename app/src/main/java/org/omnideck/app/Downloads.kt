@@ -37,7 +37,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import javax.net.ssl.HttpsURLConnection
 
-private const val limit=128L*1024*1024
+private const val limit=256L*1024*1024
 internal fun transfer(input:InputStream,out:OutputStream,max:Long=limit,progress:(Long)->Unit={}):String{
     val sha=MessageDigest.getInstance("SHA-256")
     val buf=ByteArray(65536)
@@ -78,35 +78,100 @@ internal fun <T> fetchHttps(url:String,read:(InputStream)->T):T{
     }finally{ conn.disconnect() }
 }
 private data class Asset(val url:String,val sha:String,val size:Long,val zip:Boolean)
-internal fun downloadable(id:String)=profiles.values.flatten().any{it.id==id} && !id.startsWith("dev.eden.") && id!="com.seleuco.mame4d2024" && id!="info.cemu.cemu" && !id.startsWith("org.mupen64plusae.v3.fzurita")
-internal fun compatible(id:String,abis:List<String>)=id!="com.explusalpha.Snes9x" || "armeabi-v7a" in abis
+private val manualSources=mapOf(
+    masterGearId to "https://play.google.com/store/apps/details?id=com.fms.mg",
+    "org.ppsspp.ppssppgold" to "https://play.google.com/store/apps/details?id=org.ppsspp.ppssppgold",
+    "org.ppsspp.ppsspplegacy" to "https://www.ppsspp.org/download/",
+    "org.mupen64plusae.v3.fzurita" to "https://play.google.com/store/apps/details?id=org.mupen64plusae.v3.fzurita",
+    "org.mupen64plusae.v3.fzurita.pro" to "https://play.google.com/store/apps/details?id=org.mupen64plusae.v3.fzurita.pro",
+    "dev.eden.eden_emulator.nightly" to "https://eden-emu.dev/"
+)
+private val githubSources=mapOf(
+    azaharId to "azahar-emu/azahar",
+    azaharPlayId to "azahar-emu/azahar",
+    flycastId to "flyinghead/flycast",
+    vita3kId to "Vita3K/Vita3K-Android",
+    "me.magnum.melonds" to "rafaelvcaetano/melonDS-android",
+    "me.magnum.melondualds" to "SapphireRhodonite/WatermelonDS",
+    "info.cemu.cemu" to "SSimco/Cemu",
+    "com.seleuco.mame4d2024" to "seleuco/MAME4droid-Current",
+    "xyz.aethersx2.android" to "Trixarian/NetherSX2-patch"
+)
+internal fun emulatorSource(id:String):String = manualSources[id] ?: when(id){
+    dolphinId -> "https://dolphin-emu.org/download/"
+    duckStationId -> "https://downloads.duckstation.org/android-testing/"
+    "org.ppsspp.ppsspp" -> "https://www.ppsspp.org/download/"
+    "org.mupen64plusae.v3.alpha" -> "https://f-droid.org/packages/org.mupen64plusae.v3.alpha/"
+    "dev.eden.eden_emulator" -> "https://eden-emu.dev/"
+    else -> githubSources[id]?.let{"https://github.com/$it/releases"}
+        ?: "https://github.com/Rakashazi/emu-ex-plus-alpha/releases/tag/Pre-release"
+}
+internal fun downloadable(id:String)=id !in manualSources && profiles.values.any{apps->apps.any{it.id==id}}
+internal fun compatible(id:String,abis:List<String>,sdk:Int=android.os.Build.VERSION.SDK_INT)=when(id){
+    dolphinId,saturnId -> "arm64-v8a" in abis || "x86_64" in abis
+    vita3kId -> "arm64-v8a" in abis
+    azaharId,azaharPlayId -> sdk>=29 && ("arm64-v8a" in abis || "x86_64" in abis)
+    "com.explusalpha.Snes9x" -> "armeabi-v7a" in abis
+    "info.cemu.cemu" -> sdk>=30
+    "com.seleuco.mame4d2024" -> sdk>=29 && "arm64-v8a" in abis
+    "xyz.aethersx2.android","dev.eden.eden_emulator" -> "arm64-v8a" in abis
+    else -> true
+}
+
+internal fun emulatorPlan(
+    systemsWithGames:Set<String>, choice:(String)->String, installed:(String)->Set<String>,
+    abis:List<String>, sdk:Int
+):List<Pair<String,Emulator>> = systemsWithGames.mapNotNull{system->
+    val selected=choice(system)
+    if(selected=="ask")return@mapNotNull null
+    val found=installed(system)
+    if(resolveProfile(system,selected,found)!=null)return@mapNotNull null
+    profiles[system].orEmpty().firstOrNull{
+        (selected=="auto" || it.id==selected) && it.id !in found && downloadable(it.id) && compatible(it.id,abis,sdk)
+    }?.let{system to it}
+}
 internal fun releaseFile(id:String)=when(id){
     "me.magnum.melonds"->"app-gitHub-prod-release.apk"
     "com.explusalpha.Snes9xPlus"->"Snes9xEXPlus.zip"
     "com.explusalpha.Snes9x"->"Snes9xEX.zip"
+    "com.PceEmu"->"PceEmu.zip"
     else->id.substringAfterLast('.')+".zip"
 }
 private fun release(system:String,id:String):Asset{
     require(downloadable(id) && profiles.getValue(system).any{it.id==id})
+    if(id==dolphinId)return Asset("https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b.apk",
+        "9171e6d39a8d691e5a1fe1e518c56f909768fa837ee21437a06241f87f4b5130",21998829L,false)
+    if(id==duckStationId)return Asset("https://downloads.duckstation.org/android-testing/downloads/duckstation-12735.apk",
+        "ac27af88e376462ccb3eb7ce37a5595bfa21637ad419386412a77a71f2246ea3",114265058L,false)
+    if(id==vita3kId)return Asset("https://github.com/Vita3K/Vita3K-Android/releases/download/v12/vita3k-android-release-12.apk",
+        "59709b929ba2c3d73fc01920827f3bd901bef8db3b4ab653812260befc8914fe",14823479L,false)
     if(system=="N64")return Asset("https://f-droid.org/repo/org.mupen64plusae.v3.alpha_246.apk",
         "735117dc6590f8f6beb8ba153f194ee49cba3cb935bafbd9c49c661e7d6c14d5",19120004L,false)
-    val ds=system=="NDS"
-    val water=id=="me.magnum.melondualds"
-    val path=when {
-        water->"SapphireRhodonite/WatermelonDS/releases/latest"
-        ds->"rafaelvcaetano/melonDS-android/releases/latest"
-        else->"Rakashazi/emu-ex-plus-alpha/releases/tags/Pre-release"
+    if(id=="org.ppsspp.ppsspp")return Asset("https://www.ppsspp.org/files/2_0_1/ppsspp.apk",
+        "0e17e29946032b5efeb4e7984b84380f192a8a549100add2a7daf902065d581b",47276104L,false)
+    val repo=githubSources[id]
+    val path=repo?.let{"$it/releases/latest"} ?: "Rakashazi/emu-ex-plus-alpha/releases/tags/Pre-release"
+    val eden=id=="dev.eden.eden_emulator"
+    val match=when(id){
+        azaharId -> Regex("azahar-android-vanilla-[0-9.]+[.]apk")
+        azaharPlayId -> Regex("azahar-android-googleplay-[0-9.]+[.]apk")
+        flycastId -> Regex("flycast-[0-9.]+[.]apk")
+        "me.magnum.melondualds"->Regex("WatermelonDS-[0-9.]+[.]apk")
+        "info.cemu.cemu"->Regex("Cemu-[0-9.]+[.]apk")
+        "com.seleuco.mame4d2024"->Regex("MAME4droid[.][0-9]+-[0-9.]+-release[.]apk")
+        "xyz.aethersx2.android"->Regex("NetherSX2-v[0-9.a-z]+-[0-9]+[.]apk")
+        "dev.eden.eden_emulator"->Regex("Eden-Android-v[0-9.]+-standard[.]apk")
+        else->Regex(Regex.escape(releaseFile(id)))
     }
-    val file=releaseFile(id)
-    val assets=fetchHttps("https://api.github.com/repos/"+path){
+    val assets=fetchHttps(if(eden)"https://stable.eden-emu.dev/latest/release.json" else "https://api.github.com/repos/"+path){
         val data=ByteArrayOutputStream()
         transfer(it,data,2_000_000)
         JSONObject(data.toString("UTF-8")).getJSONArray("assets")
     }
-    val item=(0 until assets.length()).map{assets.getJSONObject(it)}.single { if(water)it.getString("name").matches(Regex("WatermelonDS-[0-9.]+[.]apk")) else it.getString("name")==file }
+    val item=(0 until assets.length()).map{assets.getJSONObject(it)}.single { match.matches(it.getString("name")) }
     val url=item.getString("browser_download_url")
-    require(url.startsWith("https://github.com/"+path.substringBefore("/releases/")+"/releases/download/"))
-    return Asset(url,item.getString("digest").removePrefix("sha256:"),item.getLong("size"),!ds)
+    require(url.startsWith(if(eden)"https://stable.eden-emu.dev/" else "https://github.com/"+path.substringBefore("/releases/")+"/releases/download/"))
+    return Asset(url,item.getString("digest").removePrefix("sha256:"),item.getLong("size"),item.getString("name").endsWith(".zip"))
 }
 private suspend fun download(ctx:Context,system:String,id:String,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
     val job=coroutineContext.job
@@ -131,6 +196,7 @@ private suspend fun download(ctx:Context,system:String,id:String,progress:(Int)-
         val expected=id
         val info=ctx.packageManager.getPackageArchiveInfo(apk.path,0)
         require(info?.packageName==expected){"Paquete no reconocido"}
+        require((info?.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE)<=android.os.Build.VERSION.SDK_INT){"Requiere una versión más reciente de Android"}
         job.ensureActive()
         val result=File(dir,id+".apk")
         check(apk.renameTo(result))
@@ -152,10 +218,11 @@ internal fun emulatorDownloadPercentages()=activeDownloads.values.filter{it.task
 private val activeDownloads=mutableStateMapOf<String,DownloadState>()
 private val downloadScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
 
-internal fun startEmulatorDownload(context:Context,system:String,id:String){
+internal fun startEmulatorDownload(context:Context,system:String,id:String,automatic:Boolean=false){
     val prefs=context.getSharedPreferences("emulator_setup",Context.MODE_PRIVATE)
     val current=prefs.getStringSet(id,emptySet()).orEmpty()
     prefs.edit().putStringSet(id,current+system).commit() // síncrono: la cola debe sobrevivir a un cierre inmediato
+    if(automatic)context.records().edit().putBoolean("auto:"+id,true).apply()
     val state=activeDownloads.getOrPut(id){DownloadState()}
     if(state.task!=null || state.ready?.isFile==true)return
     // Restos de descargas cortadas por cierre del proceso; solo se borran si no hay otra en curso.
@@ -195,6 +262,8 @@ internal suspend fun installReady(app:Context):Unit=withContext(Dispatchers.Main
     if(!AdbAccess.linked(app))return@withContext
     installLock.withLock{
         for(id in app.getSharedPreferences("emulator_setup",Context.MODE_PRIVATE).all.keys.toList()){
+            if(!app.records().getBoolean("auto:"+id,false))continue
+            if(runCatching{app.packageManager.getPackageInfo(id,0)}.isSuccess)continue
             val file=File(app.cacheDir,"packages/$id.apk")
             if(app.records().getString("ok:"+id,null)!="${file.length()}:${file.lastModified()}")continue
             val state=activeDownloads.getOrPut(id){DownloadState()}
@@ -204,7 +273,7 @@ internal suspend fun installReady(app:Context):Unit=withContext(Dispatchers.Main
             try{
                 AdbAccess.install(file).fold({
                     state.installed=true;state.message=""
-                    app.records().edit().remove("ok:"+id).remove("notified:"+id).apply()
+                    app.records().edit().remove("ok:"+id).remove("notified:"+id).remove("auto:"+id).apply()
                     configureInstalled(app,::deckNotice)
                     linkInstalls++
                 },{state.message="No se pudo instalar sola. Pulsa Instalar."})
@@ -233,7 +302,7 @@ internal fun forgetEmulatorDownload(ctx:Context,id:String){
     // La red puede tardar en soltar la tarea: el botón lo refleja al momento.
     activeDownloads[id]?.let{it.cancelling=it.task!=null;it.task?.cancel();it.ready?.delete();it.ready=null;it.message=""}
     if(readyDownloads()==0)app.getSystemService(android.app.NotificationManager::class.java).cancel(DownloadWorker.DONE_ID)
-    app.records().edit().remove("ok:"+id).remove("notified:"+id).apply()
+    app.records().edit().remove("ok:"+id).remove("notified:"+id).remove("auto:"+id).apply()
     app.getSharedPreferences("emulator_setup",Context.MODE_PRIVATE).edit().remove(id).apply()
 }
 
@@ -375,7 +444,7 @@ internal fun installerIntent(context:Context,file:File):Intent{
             else startEmulatorDownload(application,system,id)
         }
     }
-    if(state.message.isNotEmpty())Text(state.message,color=Gold)
+    if(state.message.isNotEmpty())Text(state.message,color=Muted)
 }
 
 @Composable internal fun DownloadProgress(percent:Int){
@@ -526,6 +595,28 @@ private fun configureInstalled(ctx:Context,notify:(String)->Unit){
 
 @Composable internal fun ConfigureInstalledDownloads(activity:MainActivity,onConfigured:(String)->Unit){
     val notify by rememberUpdatedState(onConfigured)
+    val lifecycleState by activity.lifecycle.currentStateFlow.collectAsState()
+    var prompting by androidx.compose.runtime.saveable.rememberSaveable{mutableStateOf(false)}
+    val installer=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        prompting=false
+        configureInstalled(activity){notify(it)}
+    }
+    AdbAccess.changes
+    val linked=AdbAccess.linked(activity)
+    val next=activeDownloads.entries.firstOrNull{(id,state)->
+        state.ready?.isFile==true && state.task==null &&
+            activity.records().getBoolean("auto:"+id,false)
+    }
+    LaunchedEffect(next?.key,lifecycleState,prompting,linked){
+        if(next==null || prompting || linked || lifecycleState!=Lifecycle.State.RESUMED ||
+            !activity.packageManager.canRequestPackageInstalls())return@LaunchedEffect
+        val id=next.key
+        val file=next.value.ready ?: return@LaunchedEffect
+        activity.records().edit().remove("auto:"+id).apply()
+        if(runCatching{activity.packageManager.getPackageInfo(id,0)}.isSuccess)return@LaunchedEffect
+        prompting=true
+        if(runCatching{installer.launch(installerIntent(activity,file))}.isFailure)prompting=false
+    }
     DisposableEffect(activity){
         val listener=LifecycleEventObserver{_,event->
             if(event==Lifecycle.Event.ON_RESUME){

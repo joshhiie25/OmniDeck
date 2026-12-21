@@ -57,6 +57,14 @@ object Hasheous {
             "NSW"->"Nintendo Switch"
             "PS2"->"PlayStation 2"
             "PSP"->"PlayStation Portable"
+            "GC"->"GameCube"
+            "WII"->"Wii"
+            "3DS"->"Nintendo 3DS"
+            "DC"->"Dreamcast"
+            "SAT"->"Sega Saturn"
+            "VITA"->"PlayStation Vita"
+            "SCD"->"Sega CD"
+            "PCECD"->"PC Engine CD"
             else->return null
         }
         val clean=searchTitle(title).replace(Regex("""\s+[A-Z]{2,5}[-_ ]?\d{5}$"""),"").trim()

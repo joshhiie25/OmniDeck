@@ -197,7 +197,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     
     val games by model.games.collectAsState()
     val counts=remember(games){games.filter{it.demo<0}.groupingBy{it.system}.eachCount()}
-    val external=counts.keys.filter{it in profiles && it !in internalSystems}
+    val external=counts.keys.filter{it in profiles}
     val existing=rememberSaveable{model.hasPriorSettings()}
     var profile by rememberSaveable{mutableIntStateOf(if(existing)-1 else hw.level)}
     var dual by rememberSaveable{mutableStateOf(if(existing)model.panel else true)}
@@ -208,7 +208,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     var servicesReviewed by rememberSaveable{mutableStateOf(false)}
     var summaryDone by rememberSaveable{mutableStateOf(resume.isNotEmpty())}
     val scanner=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
-        if(uri!=null){status="";summaryDone=false;model.scan(uri);if(smart){welcomeDone=true;page=2}}
+        if(uri!=null){status="";summaryDone=false;model.scan(uri,prepareEmulators=false);if(smart){welcomeDone=true;page=2}}
         else if(page==0)smart=false
     }
     LaunchedEffect(model){model.messages.collectLatest{status=it}}
@@ -217,16 +217,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     val notifications=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
     fun back(){smart=false;if(preparing){preparing=false;summaryDone=false;saveSetupResume(host,emptyList())} else if(page>0)page--}
     BackHandler(enabled=dialog==null){back()}
-    val pending=external.filter{host.choice(it)!="ask" && resolveProfile(it,host.choice(it),found.getValue(it))==null}
-    val plan=pending.mapNotNull{system->
-        val installed=found.getValue(system)
-        val available=profiles.getValue(system).filter{
-            downloadable(it.id) && compatible(it.id,Build.SUPPORTED_ABIS.toList()) && it.id !in installed
-        }
-        val selected=host.choice(system)
-        val emulator=if(selected=="auto")available.firstOrNull() else available.firstOrNull{it.id==selected}
-        emulator?.let{system to it}
-    }
+    val plan=emulatorPlan(external.toSet(),host::choice,found::getValue,Build.SUPPORTED_ABIS.toList(),Build.VERSION.SDK_INT)
     val requestedApps=requested.mapNotNull{entry->
         val system=entry.substringBefore(':')
         profiles[system]?.firstOrNull{it.id==entry.substringAfter(':')}?.let{system to it}
@@ -243,16 +234,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     val artwork=libraryGames.count{it.cover!=null || model.extras[it.id]?.image!=null}
     val preparedBackgrounds=if(model.carousel)artwork else 0
     val total=libraryGames.size
-    var prompted by rememberSaveable{mutableStateOf(arrayListOf<String>())}
-    var prompting by rememberSaveable{mutableStateOf(false)}
-    val installer=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){
-        prompting=false
-        rev++
-    }
-    // Emparejado, las instalaciones van solas por la conexión y no se abre el instalador de Android.
-    val next=if(AdbAccess.linked(host))null else plan.firstNotNullOfOrNull{(_,emulator)->
-        if(emulator.id in prompted)null else verifiedEmulator(emulator.id)?.let{emulator.id to it}
-    }
+    val next=if(AdbAccess.linked(host))null else plannedFiles.firstNotNullOfOrNull{verifiedEmulator(it)}
     fun prepare(){
         deviceDone=true
         summaryDone=true
@@ -262,7 +244,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
         if(plan.isNotEmpty() && Build.VERSION.SDK_INT>=33 &&
             host.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        for((system,emulator) in plan)startEmulatorDownload(host,system,emulator.id)
+        for((system,emulator) in plan)startEmulatorDownload(host,system,emulator.id,automatic=true)
         preparing=true
     }
     // Modo inteligente: con la carpeta escaneada aplica el perfil sugerido, importa tus BIOS y descarga lo que falte.
@@ -280,14 +262,6 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
         host.lifecycle.addObserver(observer)
         onDispose{host.lifecycle.removeObserver(observer)}
     }
-    LaunchedEffect(preparing,next?.first,prompting,rev){
-        if(preparing && !prompting && next!=null && host.packageManager.canRequestPackageInstalls()
-            && host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){
-            prompted=ArrayList(prompted+next.first)
-            prompting=true
-            if(runCatching{installer.launch(installerIntent(host,next.second))}.isFailure)prompting=false
-        }
-    }
     val busy=model.scanning!=null
     val loading=!model.ready || busy || model.downloading!=null || plannedFiles.any{emulatorTransfer(it)!=null}
     var greetingArt by rememberSaveable{mutableIntStateOf(0)}
@@ -295,7 +269,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
         if(page!=0 || smart)return
         smart=true
         val folder=model.root
-        if(folder==null)scanner.launch(null) else {welcomeDone=true;model.scan(folder.toUri());page=2}
+        if(folder==null)scanner.launch(null) else {welcomeDone=true;model.scan(folder.toUri(),prepareEmulators=false);page=2}
     }
     fun startCustom(){if(page==0){welcomeDone=true;smart=false;page=1}}
     val screen=if(preparing && page==setupSteps.lastIndex)setupSteps.size else page

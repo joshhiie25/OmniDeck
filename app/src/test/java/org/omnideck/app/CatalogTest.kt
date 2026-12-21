@@ -38,6 +38,61 @@ class CatalogTest {
         assertNull(systemFor("iso"))
         assertNull(systemFor("unknown.bin"))
     }
+    @Test fun newDiscSystemsUseExplicitFormatsAndFolderHints(){
+        assertEquals("GC",systemFor("game.gcm"))
+        assertEquals("WII",systemFor("game.wbfs"))
+        assertEquals("3DS",systemFor("game.3ds"))
+        assertEquals("DC",systemFor("game.gdi"))
+        assertEquals("GC",systemFor("game.rvz",systemForFolder("GameCube")))
+        assertEquals("WII",systemFor("game.rvz",systemForFolder("Wii")))
+        assertNull(systemFor("game.rvz"))
+        assertEquals("DC",systemFor("game.chd",systemForFolder("Sega Dreamcast")))
+        assertEquals("PS2",systemFor("game.iso",systemForFolder("PS2")))
+        assertEquals("NGC",systemFor("game.ngc"))
+    }
+    @Test fun dreamcastDescriptorsIdentifyTrackFiles(){
+        assertEquals(listOf("Game (Track 01).bin"),dreamcastTracks("FILE \"Game (Track 01).bin\" BINARY","cue"))
+        assertEquals(listOf("track01.bin","Track 02.raw"),dreamcastTracks(
+            "2\n1 0 4 2352 track01.bin 0\n2 450 0 2352 \"Track 02.raw\" 0","gdi"))
+    }
+    @Test fun saturnAndVitaUseTheirOwnFormats(){
+        assertEquals("SAT",systemFor("game.cue",systemForFolder("Sega Saturn")))
+        assertEquals("SAT",systemFor("game.chd",systemForFolder("saturn")))
+        assertNull(systemFor("track.bin",systemForFolder("saturn")))
+        assertEquals("VITA",systemFor("game.vpk"))
+        assertEquals("VITA",systemFor("game.psvita"))
+        assertNull(systemFor("game.zip",systemForFolder("psvita")))
+    }
+    @Test fun segaCartridgesAndNaomiSetsHaveSeparateSystems(){
+        assertEquals("SMS",systemFor("game.sms"))
+        assertEquals("GG",systemFor("game.gg"))
+        assertEquals("SMS",systemFor("game.zip",systemForFolder("mastersystem")))
+        assertEquals("GG",systemFor("game.zip",systemForFolder("gamegear")))
+        assertEquals("NAOMI",systemFor("cvs2.zip",systemForFolder("naomi")))
+        assertEquals("NAOMI",systemFor("cvs2.7z",systemForFolder("naomi")))
+        assertNull(systemFor("naomi.zip",systemForFolder("naomi")))
+        assertNull(systemFor("gdl-0008.chd",systemForFolder("naomi")))
+        assertEquals("ARC",systemFor("cvs2.zip",systemForFolder("mame")))
+    }
+    @Test fun cdAndAtomiswaveFormatsDoNotMixWithCartridgesOrBios(){
+        assertEquals("SCD",systemFor("disc.iso",systemForFolder("Mega CD")))
+        assertEquals("SCD",systemFor("disc.cue",systemForFolder("segacd")))
+        assertNull(systemFor("track.bin",systemForFolder("segacd")))
+        assertEquals("PCECD",systemFor("disc.chd",systemForFolder("TurboGrafx-CD")))
+        assertEquals("PCE",systemFor("game.pce"))
+        assertEquals("AW",systemFor("game.zip",systemForFolder("Atomiswave")))
+        assertNull(systemFor("awbios.zip",systemForFolder("Atomiswave")))
+    }
+    @Test fun vitaTitleIdCanBeReadFromMetadata(){
+        val sfo=java.nio.ByteBuffer.allocate(55).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        sfo.putInt(0x46535000).putInt(0x101).putInt(36).putInt(45).putInt(1)
+        sfo.putShort(0).putShort(0x204).putInt(10).putInt(10).putInt(0)
+        sfo.put("TITLE_ID\u0000PCSA00001\u0000".toByteArray(Charsets.US_ASCII))
+        assertEquals("PCSA00001",vitaTitleIdFromSfo(sfo.array()))
+        assertEquals("PCSA00001",parseVitaTitleId(" pcsa00001\n"))
+        assertNull(parseVitaTitleId("PCSA00001 -unexpected"))
+        assertNull(vitaTitleIdFromSfo(sfo.array().copyOf(45)))
+    }
     @Test fun portableDiscsUseFolderHint(){
         val psp=systemForFolder("PlayStation Portable")
         assertEquals("PSP",psp)

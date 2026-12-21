@@ -8,8 +8,9 @@ class CoresTest {
         assertEquals("NES",systemFor("Mario.NES")); assertEquals("MD",systemFor("Sonic.md")); assertEquals("MD",systemFor("Sonic.gen"))
         assertEquals("SNES",systemFor("Zelda.sfc"))
     }
-    @Test fun everyInternalSystemHasItsOwnCoreName() {
-        assertEquals(setOf("Gearboy","mGBA","FCEUmm","bsnes","ClownMDEmu","PCSX ReARMed"),internalSystems.map(::coreName).toSet())
+    @Test fun everyInternalSystemIdentifiesItsCore() {
+        assertEquals(setOf("Gearboy","mGBA","FCEUmm","bsnes","ClownMDEmu","PCSX ReARMed","SMS Plus GX"),internalSystems.map(::coreName).toSet())
+        assertEquals("SMS Plus GX",coreName("SMS")); assertEquals("SMS Plus GX",coreName("GG"))
         assertEquals("ClownMDEmu",coreName("MD")); assertEquals("bsnes",coreName("SNES")); assertEquals("FCEUmm",coreName("NES"))
     }
     @Test fun cueListsItsFilesWithAndWithoutQuotes() {
@@ -36,9 +37,10 @@ class ExternalSystemsTest {
         for(n in listOf("a.wua","a.wud","a.wux","a.wuhb","a.rpx")) org.junit.Assert.assertEquals("WIIU",systemFor(n))
         org.junit.Assert.assertNull(systemFor("a.iso"))
     }
-    @org.junit.Test fun newEmulatorsAreNeverOfferedForDownload() {
-        org.junit.Assert.assertFalse(downloadable("dev.eden.eden_emulator"))
-        org.junit.Assert.assertFalse(downloadable("info.cemu.cemu"))
+    @org.junit.Test fun externalEmulatorsWithSupportedSourcesAreDownloadable() {
+        org.junit.Assert.assertTrue(downloadable("dev.eden.eden_emulator"))
+        org.junit.Assert.assertTrue(downloadable("info.cemu.cemu"))
+        org.junit.Assert.assertTrue(downloadable("com.seleuco.mame4d2024"))
         org.junit.Assert.assertTrue(downloadable("com.explusalpha.MdEmu"))
     }
     @org.junit.Test fun everySystemHasAName() {
@@ -57,7 +59,6 @@ class ZipLibraryTest {
         org.junit.Assert.assertEquals("ARC",systemFor("kof97.7z",systemForFolder("NeoGeo")))
         org.junit.Assert.assertNull(systemFor("neogeo.zip",systemForFolder("neogeo")))
         org.junit.Assert.assertNull(systemFor("a.7z",systemForFolder("nes")))
-        org.junit.Assert.assertFalse(downloadable("com.seleuco.mame4d2024"))
         org.junit.Assert.assertEquals("GBC",systemFor("a.gbc",systemForFolder("nes")))
     }
     @org.junit.Test fun romIsTakenFromTheZip() {
