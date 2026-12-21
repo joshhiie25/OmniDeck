@@ -19,6 +19,13 @@ class UpdateTest {
         assertEquals("0.8.23",pickUpdate(json,"o/r","0.8.20")?.version)
         assertNull(pickUpdate(json,"o/r","0.8.23"))
     }
+    @Test fun findsNextAlphaOfTheSameVersion(){
+        val json=listOf(1,2,10).joinToString(",", "[", "]"){n->
+            release("v0.10.1-alpha.$n",name="OmniDeck-0.10.1-alpha.$n.apk")
+        }
+        assertEquals("0.10.1-alpha.10",pickUpdate(json,"o/r","0.10.1-alpha.2")?.version)
+        assertNull(pickUpdate(json,"o/r","0.10.1-alpha.10"))
+    }
     @Test fun rejectsUntrustedReleases() {
         assertNull(pickUpdate("["+release("v0.9",draft=true)+"]","o/r","0.8.20"))
         assertNull(pickUpdate("["+release("v0.9",url="https://evil.example/OmniDeck-0.9-alpha.apk")+"]","o/r","0.8.20"))

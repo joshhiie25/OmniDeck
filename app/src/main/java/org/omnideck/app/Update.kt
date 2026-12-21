@@ -14,11 +14,7 @@ import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/**
- * Repositorio de GitHub («propietario/nombre») donde se publican las versiones de OmniDeck.
- * Vacío hasta que se decida dónde se publica: sin él no se hace ninguna consulta de red.
- */
-internal const val UPDATE_REPO = ""
+internal const val UPDATE_REPO = "joshhiie25/OmniDeck"
 
 internal data class UpdateInfo(val version:String,val url:String,val sha:String,val size:Long)
 
@@ -33,12 +29,21 @@ internal fun isNewer(current:String,candidate:String):Boolean {
         val x=a.getOrElse(i){0}; val y=b.getOrElse(i){0}
         if(x!=y)return y>x
     }
-    return false
+    fun stage(version:String):Pair<Int,Int>{
+        val suffix=version.trim().substringAfter('-',"")
+        val name=suffix.substringBefore('.')
+        val number=suffix.substringAfter('.',"0").toIntOrNull() ?: 0
+        return (listOf("alpha","beta","rc","").indexOf(name)) to number
+    }
+    val (currentStage,currentBuild)=stage(current)
+    val (candidateStage,candidateBuild)=stage(candidate)
+    if(currentStage<0 || candidateStage<0)return false
+    return candidateStage>currentStage || candidateStage==currentStage && candidateBuild>currentBuild
 }
 
 /**
  * Elige, entre las publicaciones de [repo], el APK más nuevo que [current] y sin borrador.
- * Exige el nombre `OmniDeck-<versión>-alpha.apk`, un SHA-256 publicado y una dirección dentro del propio repositorio.
+ * Exige un APK alfa con el nombre de su versión, un SHA-256 publicado y una dirección dentro del propio repositorio.
  */
 internal fun pickUpdate(json:String,repo:String,current:String):UpdateInfo? {
     val releases=JSONArray(json)
@@ -47,7 +52,9 @@ internal fun pickUpdate(json:String,repo:String,current:String):UpdateInfo? {
         val release=releases.getJSONObject(i)
         if(release.optBoolean("draft"))continue
         val tag=release.optString("tag_name")
-        val version=parseVersion(tag)?.joinToString(".") ?: continue
+        val version=tag.removePrefix("v")
+        if(!version.matches(Regex("[0-9]+(?:[.][0-9]+)*(?:-alpha(?:[.][0-9]+)?)?")))continue
+        val assetName="OmniDeck-"+if('-' in version)"$version.apk" else "$version-alpha.apk"
         if(!isNewer(current,version) || best!=null && !isNewer(best.version,version))continue
         val assets=release.optJSONArray("assets") ?: continue
         for(j in 0 until assets.length()){
@@ -55,8 +62,8 @@ internal fun pickUpdate(json:String,repo:String,current:String):UpdateInfo? {
             val url=asset.optString("browser_download_url")
             val sha=asset.optString("digest").removePrefix("sha256:")
             val size=asset.optLong("size")
-            if(asset.optString("name")=="OmniDeck-$version-alpha.apk" && sha.matches(Regex("[a-f0-9]{64}")) && size in 1..(128L*1024*1024) &&
-                url.startsWith("https://github.com/$repo/releases/download/")){
+            if(asset.optString("name")==assetName && sha.matches(Regex("[a-f0-9]{64}")) && size in 1..(128L*1024*1024) &&
+                url=="https://github.com/$repo/releases/download/$tag/$assetName"){
                 best=UpdateInfo(version,url,sha,size); break
             }
         }
@@ -107,7 +114,7 @@ private suspend fun fetchApk(ctx:Context,info:UpdateInfo,progress:(Int)->Unit):F
         val pm=ctx.packageManager
         val candidate=pm.getPackageArchiveInfo(partial.path,signatureFlags)
         require(candidate?.packageName==ctx.packageName){"Paquete no reconocido"}
-        require(parseVersion(candidate?.versionName.orEmpty())==parseVersion(info.version)){"Versión distinta de la anunciada"}
+        require(candidate?.versionName==info.version){"Versión distinta de la anunciada"}
         val mine=signers(pm.getPackageInfo(ctx.packageName,signatureFlags))
         require(mine.isNotEmpty() && signers(candidate)==mine){"La firma no coincide con la de esta instalación"}
         val result=File(dir,"omnideck-update.apk")
@@ -119,9 +126,8 @@ private suspend fun fetchApk(ctx:Context,info:UpdateInfo,progress:(Int)->Unit):F
 internal fun checkForUpdate(ctx:Context){
     val st=updateState
     if(st.busy)return
-    if(UPDATE_REPO.isEmpty()){ st.message="Todavía no hay un repositorio de publicación configurado para esta versión."; return }
     val app=ctx.applicationContext
-    st.busy=true; st.message="Buscando…"; st.ready=null
+    st.busy=true; st.message="Buscando…"; st.ready=null; st.info=null; st.pct=0
     updateScope.launch{
         try{
             val info=fetchUpdate(app)
@@ -151,6 +157,7 @@ internal fun downloadUpdate(ctx:Context){
 @Composable fun UpdateSection() {
     val ctx=LocalActivity.current ?: return
     val st=updateState
+    LaunchedEffect(ctx){if(st.message.isEmpty())checkForUpdate(ctx)}
     val ready=st.ready?.takeIf{it.isFile}
     when{
         ready!=null -> Option(Ic.GetApp,"Instalar OmniDeck ${st.info?.version.orEmpty()}",st.message){
