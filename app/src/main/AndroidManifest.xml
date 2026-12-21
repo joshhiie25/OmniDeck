@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <queries>
         <package android:name="me.magnum.melondualds"/>
@@ -27,6 +28,12 @@
         <package android:name="com.github.stenzek.duckstation"/>
         <package android:name="org.vita3k.emulator"/>
         <package android:name="com.fms.mg"/>
+        <package android:name="com.explusalpha.A2600Emu"/>
+        <package android:name="com.retroarch"/>
+        <package android:name="com.retroarch.aarch64"/>
+        <package android:name="com.retroarch.ra32"/>
+        <package android:name="org.easyrpg.player"/>
+        <package android:name="com.explusalpha.MsxEmu"/>
         <package android:name="com.explusalpha.LynxEmu"/>
         <package android:name="com.explusalpha.NgpEmu"/>
         <package android:name="com.explusalpha.SwanEmu"/>
@@ -34,6 +41,7 @@
         <package android:name="dev.eden.eden_emulator"/>
         <package android:name="dev.eden.eden_emulator.nightly"/>
         <package android:name="info.cemu.cemu"/>
+        <package android:name="info.cemu.cemuplus"/>
         <package android:name="xyz.aethersx2.android"/>
         <package android:name="org.ppsspp.ppsspp"/>
         <package android:name="org.ppsspp.ppssppgold"/>

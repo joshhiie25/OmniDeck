@@ -16,7 +16,9 @@ val systems = linkedMapOf("GB" to "Game Boy", "GBC" to "Game Boy Color", "GBA" t
     "GC" to "Nintendo GameCube","WII" to "Nintendo Wii","3DS" to "Nintendo 3DS","DC" to "Sega Dreamcast",
     "SAT" to "Sega Saturn","VITA" to "PlayStation Vita",
     "SMS" to "Sega Master System","GG" to "Sega Game Gear","NAOMI" to "Sega Naomi",
-    "SCD" to "Sega CD","PCECD" to "PC Engine CD","AW" to "Sammy Atomiswave")
+    "SCD" to "Sega CD","PCECD" to "PC Engine CD","AW" to "Sammy Atomiswave",
+    "32X" to "Sega 32X","A26" to "Atari 2600","RPG" to "EasyRPG",
+    "A78" to "Atari 7800","MSX" to "MSX","COL" to "ColecoVision")
 
 internal val arcadeSystems=setOf("ARC","NAOMI","AW")
 
@@ -44,6 +46,12 @@ fun systemFor(name: String) = when (name.substringAfterLast('.', "").lowercase()
     "psvita", "vpk" -> "VITA"
     "sms" -> "SMS"
     "gg" -> "GG"
+    "32x" -> "32X"
+    "a26" -> "A26"
+    "a78" -> "A78"
+    "mx1", "mx2" -> "MSX"
+    "col" -> "COL"
+    "ldb" -> "RPG".takeIf{name.equals("RPG_RT.ldb",ignoreCase=true)}
     else -> null
 }
 
@@ -70,6 +78,12 @@ fun systemForFolder(name: String): String? = when (name.lowercase().trim()) {
     "pcecd", "pcenginecd", "pc engine cd", "pc engine cd-rom2", "tgcd", "turbografxcd", "turbografx-cd",
     "nec - pc engine cd - turbografx-cd" -> "PCECD"
     "aw", "atomiswave", "sammy atomiswave", "sammy - atomiswave" -> "AW"
+    "32x", "sega32x", "sega 32x", "sega - 32x" -> "32X"
+    "a26", "atari2600", "atari 2600", "atari - 2600" -> "A26"
+    "a78", "atari7800", "atari 7800", "atari - 7800" -> "A78"
+    "msx", "msx1", "msx2", "microsoft - msx", "microsoft - msx2" -> "MSX"
+    "col", "coleco", "colecovision", "coleco - colecovision" -> "COL"
+    "easyrpg", "rpgmaker", "rpg maker 2000", "rpg maker 2003" -> "RPG"
     "pce", "pcengine", "tg16", "turbografx16" -> "PCE"
     "mame", "mame2003", "mame2010", "fbneo", "fba", "neogeo", "arcade" -> "ARC"
     else -> null
@@ -94,7 +108,10 @@ fun systemFor(name: String, folderHint: String?): String? = systemFor(name) ?: w
     "cso" -> folderHint.takeIf { it in setOf("PS2","PSP") }
     "zso" -> folderHint.takeIf { it=="PSP" }
     "gz" -> folderHint.takeIf { it=="PS2" }
-    "bin", "smd" -> folderHint.takeIf { it == "MD" }
+    "bin" -> folderHint.takeIf { it in setOf("MD","32X","A26","A78") }
+    "rom" -> folderHint.takeIf { it in setOf("MSX","A78","COL") }
+    "dsk" -> folderHint.takeIf { it=="MSX" }
+    "smd" -> folderHint.takeIf { it=="MD" }
     else -> null
 }
 

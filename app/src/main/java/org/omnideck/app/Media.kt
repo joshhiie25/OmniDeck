@@ -17,7 +17,9 @@ val platforms=mapOf("GB" to "Nintendo - Game Boy","GBC" to "Nintendo - Game Boy 
     "PCE" to "NEC - PC Engine - TurboGrafx 16","LNX" to "Atari - Lynx",
     "NGP" to "SNK - Neo Geo Pocket","NGC" to "SNK - Neo Geo Pocket Color",
     "WS" to "Bandai - WonderSwan","WSC" to "Bandai - WonderSwan Color",
-    "SMS" to "Sega - Master System - Mark III","GG" to "Sega - Game Gear")
+    "SMS" to "Sega - Master System - Mark III","GG" to "Sega - Game Gear",
+    "32X" to "Sega - 32X","A26" to "Atari - 2600","A78" to "Atari - 7800",
+    "MSX" to "Microsoft - MSX","COL" to "Coleco - ColecoVision")
 
 /** Nombre sin etiquetas de ROM: «Super Mario Bros 3 (U) (PRG 1) [h2]» → «Super Mario Bros 3». */
 fun prettyTitle(raw:String)=raw.replace(Regex("""\s*(\([^)]*\)|\[[^\]]*])"""),"").replace(Regex("\\s+")," ").trim().ifBlank{raw}

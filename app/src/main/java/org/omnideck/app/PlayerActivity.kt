@@ -1,8 +1,6 @@
 package org.omnideck.app
 
 import android.hardware.input.InputManager
-import android.app.Presentation
-import android.hardware.display.DisplayManager
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.Icons
 import android.os.Bundle
@@ -11,9 +9,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.Window
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -55,47 +50,7 @@ class PlayerActivity:ComponentActivity(),InputManager.InputDeviceListener {
     private var showPad by mutableStateOf(true)
     private var resumed=false
     private var padInit=false
-    private var mirror by mutableStateOf<Presentation?>(null)
-    private val monitors get() = getSystemService(DisplayManager::class.java)
-        .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-        .filter { it.displayId!=window.decorView.display?.displayId }
-
-    private fun duplicate() {
-        mirror?.let { it.dismiss(); return }
-        val display=monitors.firstOrNull()
-        if(display!=null) try {
-            val p=Presentation(this,display)
-            p.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            val view=Pixels(p.context,pixels.frame).also{ it.scale=pixels.scale; it.smooth=pixels.smooth }
-            view.setBackgroundColor(android.graphics.Color.BLACK)
-            // A desktop taskbar can remain visible on a presentation display.
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
-                val safe=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                v.setPadding(safe.left,safe.top,safe.right,safe.bottom)
-                insets
-            }
-            p.setContentView(view)
-            p.setOnDismissListener {
-                if(mirror===p) {
-                    session.second=null
-                    mirror=null
-                }
-            }
-            p.show()
-            p.window?.let { w ->
-                WindowCompat.getInsetsController(w,w.decorView).apply {
-                    systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    hide(WindowInsetsCompat.Type.systemBars())
-                }
-            }
-            mirror=p
-            session.second=view
-            return
-        } catch(_:WindowManager.InvalidDisplayException) {
-            // Display may be removed between enumeration and show().
-        }
-        deckNotice("Pantalla no disponible")
-    }
+    private var mirror by mutableStateOf(false)
 
     private fun pause() { paused=true;session.pause() }
     private fun play() { paused=false; if(resumed) session.play() }
@@ -129,6 +84,37 @@ class PlayerActivity:ComponentActivity(),InputManager.InputDeviceListener {
         gameKeys(::handleController)
         setContent {
             DeckTheme { DeckNoticeLayer {
+                val secondScreen=intent.getBooleanExtra("secondScreenEnabled",false) && hasDeckDisplay(this)
+                val current=game
+                if(secondScreen && current!=null && failure==null){
+                    DeckPresentation(this){
+                        if(mirror){
+                            Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()){
+                                AndroidView(
+                                    factory={context->
+                                        Pixels(context,pixels.frame).also{
+                                            it.scale=pixels.scale
+                                            it.smooth=pixels.smooth
+                                            session.second=it
+                                        }
+                                    },
+                                    modifier=Modifier.fillMaxSize(),
+                                    onReset=null,
+                                    onRelease={if(session.second===it)session.second=null}
+                                )
+                                FloatingActionButton(
+                                    onClick=::finish,
+                                    modifier=Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                                    shape=CircleShape,
+                                    containerColor=Cyan,
+                                    contentColor=Ink
+                                ){
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Volver a OmniDeck")
+                                }
+                            }
+                        }else PlayingPanel(current.title,systems[current.system] ?: current.system,current.cover,coreName(current.system),onReturn=::finish)
+                    }
+                }
                 BackHandler { if(failure!=null || game==null) finish() else if(paused) play() else pause() }
                 BoxWithConstraints(Modifier.fillMaxSize().background(Ink).displayCutoutPadding(),contentAlignment=Alignment.Center) {
                     val g=game
@@ -185,9 +171,9 @@ class PlayerActivity:ComponentActivity(),InputManager.InputDeviceListener {
                                     Command(Ic.PlayArrow,"Continuar",Modifier.fillMaxWidth().focusRequester(focus),onClick=::play)
                                     Command(Ic.Save,"Guardar partida",Modifier.fillMaxWidth(),false){ session.manual(true,::play) }
                                     if(session.saved()) Command(Ic.Restore,"Cargar partida",Modifier.fillMaxWidth(),false){session.manual(false,::play)}
-                                    if((mirror!=null || monitors.isNotEmpty())) Command(Ic.Cast,
-                                        if(mirror==null) "Duplicar en segunda pantalla" else "Dejar de duplicar",
-                                        Modifier.fillMaxWidth(),false){ duplicate(); play() }
+                                    if(secondScreen) Command(Ic.Cast,
+                                        if(mirror) "Dejar de duplicar" else "Duplicar en segunda pantalla",
+                                        Modifier.fillMaxWidth(),false){ mirror=!mirror; play() }
                                     Command(Ic.Replay,if(restart) "Confirmar reinicio" else "Reiniciar",Modifier.fillMaxWidth(),false){
                                         if(restart){ session.reset(); play() } else restart=true
                                     }
@@ -204,7 +190,6 @@ class PlayerActivity:ComponentActivity(),InputManager.InputDeviceListener {
     }
     override fun onResume() { super.onResume();resumed=true; if(game!=null && !paused) session.play() }
     override fun onPause() { resumed=false; if(game!=null) pause();super.onPause() }
-    override fun onStop(){mirror?.dismiss();super.onStop()}
     override fun onDestroy(){
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
         session.close()

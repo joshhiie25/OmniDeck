@@ -74,6 +74,26 @@ class CatalogTest {
         assertNull(systemFor("gdl-0008.chd",systemForFolder("naomi")))
         assertEquals("ARC",systemFor("cvs2.zip",systemForFolder("mame")))
     }
+    @Test fun atariAnd32xKeepTheirOwnFormatsAndEasyRpgDetectsProjectData(){
+        assertEquals("A26",systemFor("demo.a26"))
+        assertEquals("A26",systemFor("demo.bin",systemForFolder("Atari 2600")))
+        assertEquals("32X",systemFor("demo.32x"))
+        assertEquals("32X",systemFor("demo.bin",systemForFolder("Sega 32X")))
+        assertEquals("RPG",systemFor("RPG_RT.ldb"))
+        assertEquals("RPG",systemFor("demo.zip",systemForFolder("EasyRPG")))
+        assertNull(systemFor("other.ldb"))
+    }
+    @Test fun atari7800AndMsxUseFolderHintsOnlyForSharedExtensions(){
+        assertEquals("A78",systemFor("game.a78"))
+        assertEquals("A78",systemFor("game.bin",systemForFolder("Atari 7800")))
+        assertEquals("A26",systemFor("game.bin",systemForFolder("Atari 2600")))
+        assertEquals("MSX",systemFor("game.mx2"))
+        assertEquals("MSX",systemFor("game.dsk",systemForFolder("msx2")))
+        assertEquals("COL",systemFor("game.col"))
+        assertEquals("COL",systemFor("game.rom",systemForFolder("ColecoVision")))
+        assertNull(systemFor("game.rom"))
+        assertNull(systemFor("game.dsk",systemForFolder("ColecoVision")))
+    }
     @Test fun cdAndAtomiswaveFormatsDoNotMixWithCartridgesOrBios(){
         assertEquals("SCD",systemFor("disc.iso",systemForFolder("Mega CD")))
         assertEquals("SCD",systemFor("disc.cue",systemForFolder("segacd")))

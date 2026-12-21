@@ -3,7 +3,7 @@ package org.omnideck.app
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
-import android.hardware.display.DisplayManager
+import android.view.Display
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -36,26 +36,9 @@ class PlayingActivity:ComponentActivity() {
         val cover=intent.getStringExtra("cover")
         val emulator=intent.getStringExtra("emulator").orEmpty()
         val details=intent.getStringExtra("details")
-        val start=SystemClock.elapsedRealtime()
         setContent{ DeckTheme{
-            var now by remember{mutableLongStateOf(start)}
-            LaunchedEffect(Unit){while(true){delay(1000);now=SystemClock.elapsedRealtime()}}
-            val seconds=(now-start)/1000
-            Row(Modifier.fillMaxSize().background(Panel).padding(28.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(28.dp)){
-                AsyncImage(cover,title,Modifier.weight(.4f).fillMaxHeight().clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit,
-                    placeholder=painterResource(R.drawable.brand),error=painterResource(R.drawable.brand))
-                Column(Modifier.weight(.6f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Label("JUGANDO   /   "+system)
-                    Text(title,color=Ice,fontSize=28.sp,fontWeight=FontWeight.Bold)
-                    Text("%d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60),color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold)
-                    Text(emulator,color=Muted,fontSize=15.sp)
-                    if(!details.isNullOrBlank())Text(details,color=Muted,fontSize=14.sp,maxLines=6)
-                    Spacer(Modifier.height(10.dp))
-                    Command(Ic.PlayArrow,"Volver a OmniDeck",compact=true){
-                        startActivity(Intent(this@PlayingActivity,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
-                        finish()
-                    }
-                }
+            PlayingPanel(title,system,cover,emulator,details){
+                ExternalReturn.restore(this@PlayingActivity,intent.getIntExtra("mainDisplay",Display.DEFAULT_DISPLAY))
             }
         }}
     }
@@ -63,17 +46,33 @@ class PlayingActivity:ComponentActivity() {
     companion object {
         var current:PlayingActivity?=null
         /** Abre la ficha en la segunda pantalla, si existe. Debe llamarse con OmniDeck en primer plano. */
-        fun show(ctx:Context,game:Game,details:String?,emulator:String){
-            val main=(ctx as? android.app.Activity)?.window?.decorView?.display?.displayId
-            val display=ctx.getSystemService(DisplayManager::class.java).getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-                .firstOrNull{it.displayId!=main} ?: return
-            current?.finish()
+        fun show(ctx:Context,game:Game,details:String?,emulator:String,main:Int,display:Int){
             runCatching{
                 ctx.startActivity(Intent(ctx,PlayingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                     .putExtra("title",game.title).putExtra("system",systems[game.system] ?: game.system).putExtra("cover",game.cover)
-                    .putExtra("emulator",emulator).putExtra("details",details),
-                    ActivityOptions.makeBasic().setLaunchDisplayId(display.displayId).toBundle())
+                    .putExtra("emulator",emulator).putExtra("details",details).putExtra("mainDisplay",main),
+                    ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())
             }
+        }
+    }
+}
+
+@Composable internal fun PlayingPanel(title:String,system:String,cover:String?,emulator:String,details:String?=null,onReturn:()->Unit){
+    val start=remember{SystemClock.elapsedRealtime()}
+    var now by remember{mutableLongStateOf(start)}
+    LaunchedEffect(Unit){while(true){delay(1000);now=SystemClock.elapsedRealtime()}}
+    val seconds=(now-start)/1000
+    Row(Modifier.fillMaxSize().background(Panel).safeDrawingPadding().padding(18.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){
+        AsyncImage(cover,title,Modifier.weight(.4f).fillMaxHeight().clip(RoundedCornerShape(16.dp)),contentScale=ContentScale.Fit,
+            placeholder=painterResource(R.drawable.brand),error=painterResource(R.drawable.brand))
+        Column(Modifier.weight(.6f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Label("JUGANDO   /   "+system)
+            Text(title,color=Ice,fontSize=23.sp,fontWeight=FontWeight.Bold,maxLines=2)
+            Text("%d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60),color=Cyan,fontSize=18.sp,fontWeight=FontWeight.Bold)
+            Text(emulator,color=Muted,fontSize=14.sp,maxLines=1)
+            Command(Ic.PlayArrow,"Volver a OmniDeck",compact=true,onClick=onReturn)
+            if(!details.isNullOrBlank())Text(details,color=Muted,fontSize=13.sp,maxLines=3)
         }
     }
 }

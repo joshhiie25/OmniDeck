@@ -40,8 +40,8 @@ internal fun grade(ramMiB:Long,cores:Int,low:Boolean,bits64:Boolean):Int=when{
     bits64 && ramMiB>=7000 && cores>=8 -> 2
     else -> 1
 }
-private data class Hardware(val ram:Long,val cores:Int,val chip:String,val level:Int)
-private fun inspectHardware(ctx:Context):Hardware{
+internal data class Hardware(val ram:Long,val cores:Int,val chip:String,val level:Int)
+internal fun inspectHardware(ctx:Context):Hardware{
     val am=ctx.getSystemService(ActivityManager::class.java)
     val ram=ActivityManager.MemoryInfo().apply{am.getMemoryInfo(this)}.totalMem/1048576
     val cores=Runtime.getRuntime().availableProcessors()
@@ -74,7 +74,7 @@ private val glyphs=listOf(Ic.AutoAwesome,Ic.Memory,Ic.FolderOpen,Ic.SportsEsport
         0f to Rail.copy(.18f),.62f to Color.Transparent,1f to Rail.copy(.92f))))
 }
 
-@Composable private fun Greeting(wide:Boolean,art:Int,changeArt:(Int)->Unit,auto:()->Unit,custom:()->Unit){
+@Composable private fun Greeting(wide:Boolean,art:Int,changeArt:(Int)->Unit,requestOverlay:(()->Unit)?,auto:()->Unit,custom:()->Unit){
     val first=remember{FocusRequester()}
     BoxWithConstraints(Modifier.fillMaxSize().background(Rail)){
         val inset=if(wide)maxWidth*.06f else 24.dp
@@ -96,14 +96,21 @@ private val glyphs=listOf(Ic.AutoAwesome,Ic.Memory,Ic.FolderOpen,Ic.SportsEsport
             Text("Todos tus juegos, en un solo lugar.",Modifier.widthIn(max=320.dp),
                 color=Color(0xffc4cde1),fontSize=17.sp,lineHeight=24.sp)
             Spacer(Modifier.height(28.dp))
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Command(Ic.Bolt,"Modo inteligente",Modifier.focusRequester(first),compact=!wide,onClick=auto)
-                Command(Ic.Tune,"Personalizado",primary=false,compact=!wide,onClick=custom)
+            if(requestOverlay!=null){
+                Command(Ic.Cast,"Permitir botón flotante",Modifier.focusRequester(first),compact=true,onClick=requestOverlay)
+                Spacer(Modifier.height(10.dp))
+                Text("Activa Mostrar sobre otras apps para OmniDeck en Android y regresa aquí. Solo debes autorizarlo una vez para volver a OmniDeck desde juegos que ocupan ambas pantallas.",
+                    Modifier.widthIn(max=340.dp),color=Muted,fontSize=12.sp,lineHeight=17.sp)
+            }else{
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Command(Ic.Bolt,"Modo inteligente",Modifier.focusRequester(first),compact=!wide,onClick=auto)
+                    Command(Ic.Tune,"Personalizado",primary=false,compact=!wide,onClick=custom)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("El modo inteligente descarga lo que tus juegos necesiten"+if(AdbAccess.linked(androidx.compose.ui.platform.LocalContext.current))" y lo instala solo." else "; Android te pide confirmar cada instalación.",
+                    Modifier.widthIn(max=340.dp),color=Muted,fontSize=12.sp,lineHeight=17.sp)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("El modo inteligente descarga lo que tus juegos necesiten"+if(AdbAccess.linked(androidx.compose.ui.platform.LocalContext.current))" y lo instala solo." else "; Android te pide confirmar cada instalación.",
-                Modifier.widthIn(max=340.dp),color=Muted,fontSize=12.sp,lineHeight=17.sp)
         }
         Row(Modifier.align(if(wide)Alignment.BottomEnd else Alignment.TopEnd).safeDrawingPadding()
             .padding(end=22.dp,top=20.dp,bottom=20.dp).background(Rail.copy(.8f),CircleShape).padding(4.dp),
@@ -118,7 +125,7 @@ private val glyphs=listOf(Ic.AutoAwesome,Ic.Memory,Ic.FolderOpen,Ic.SportsEsport
             Tool(Ic.ChevronRight,"Escena siguiente",size=36){changeArt((art+1)%6)}
         }
     }
-    LaunchedEffect(Unit){runCatching{first.requestFocus()}}
+    LaunchedEffect(requestOverlay!=null){runCatching{first.requestFocus()}}
 }
 
 private val setupArt=listOf(0,0,2,3,3,1)
@@ -193,6 +200,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
         onDispose{host.lifecycle.removeObserver(listener)}
     }
     val hw=remember(rev){inspectHardware(host)}
+    val needsOverlay=hasSecondDisplay && !remember(rev){android.provider.Settings.canDrawOverlays(host)}
     val found=remember(rev,linkInstalls){profiles.keys.associateWith{host.detect(it)}}
     
     val games by model.games.collectAsState()
@@ -217,7 +225,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     val notifications=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
     fun back(){smart=false;if(preparing){preparing=false;summaryDone=false;saveSetupResume(host,emptyList())} else if(page>0)page--}
     BackHandler(enabled=dialog==null){back()}
-    val plan=emulatorPlan(external.toSet(),host::choice,found::getValue,Build.SUPPORTED_ABIS.toList(),Build.VERSION.SDK_INT)
+    val plan=emulatorPlan(external.toSet(),host::choice,found::getValue,Build.SUPPORTED_ABIS.toList(),Build.VERSION.SDK_INT,hasSecondDisplay)
     val requestedApps=requested.mapNotNull{entry->
         val system=entry.substringBefore(':')
         profiles[system]?.firstOrNull{it.id==entry.substringAfter(':')}?.let{system to it}
@@ -300,7 +308,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     BoxWithConstraints(modifier.fillMaxSize().background(background).clipToBounds().then(entrance)
         .then(if(page==0)Modifier else Modifier.safeDrawingPadding())){
         val wide=maxWidth>=620.dp && maxWidth>maxHeight
-        if(page==0)Greeting(wide,greetingArt,{greetingArt=it},::startSmart,::startCustom)
+        if(page==0)Greeting(wide,greetingArt,{greetingArt=it},if(needsOverlay)host::openReturnPermission else null,::startSmart,::startCustom)
         else Row(Modifier.fillMaxSize()){
             if(wide && !showGuide)Box(Modifier.width(184.dp).fillMaxHeight().fadeEnd(.18f).background(Rail)){
                 Scene(setupArt[page],Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.54f))
@@ -362,7 +370,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
                                 val planned=requestedApps.firstOrNull{it.first==system}?.second
                                 val available=found.getValue(system)
                                 val selected=host.choice(system)
-                                val active=resolveProfile(system,selected,available)
+                                val active=resolveProfile(system,selected,available,hasSecondDisplay)
                                 val done=active!=null || selected=="ask"
                                 val downloading=planned?.let{emulatorTransfer(it.id)}
                                 val apk=planned?.let{verifiedEmulator(it.id)}
@@ -469,7 +477,7 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
                                         add(Triple(Ic.SportsEsports,systems.getValue(system),when{
                                             selected=="ask"->"Preguntar al abrir"
                                             system in missing->"Pendiente"
-                                            else->resolveProfile(system,selected,found.getValue(system))?.name.orEmpty()
+                                            else->resolveProfile(system,selected,found.getValue(system),hasSecondDisplay)?.name.orEmpty()
                                         }))
                                     }
                                 }

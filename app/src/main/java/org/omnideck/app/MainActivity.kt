@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 
 // Intercept controller events before the focused Compose element consumes them.
@@ -53,9 +55,23 @@ fun ComponentActivity.gameKeys(block: (KeyEvent, Window.Callback) -> Boolean) {
 }
 
 class MainActivity: ComponentActivity() {
+    private var returnCleanup:Job?=null
     override fun onResume(){
-        super.onResume();PlayingActivity.current?.finish()
+        super.onResume()
         if(AdbAccess.supported && !AdbAccess.needsPairing(this))lifecycleScope.launch{AdbAccess.connect(this@MainActivity)}
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean){
+        super.onWindowFocusChanged(hasFocus)
+        returnCleanup?.cancel()
+        if(hasFocus) returnCleanup=lifecycleScope.launch {
+            // Some external emulators briefly return focus during their display handoff.
+            delay(700)
+            if(window.decorView.hasWindowFocus())ExternalReturn.close()
+        }
+    }
+    override fun onDestroy(){
+        ExternalReturn.close()
+        super.onDestroy()
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,6 +129,7 @@ private val sortNames=listOf("Predeterminado","Título A–Z","Título Z–A","�
 @Composable fun Library(model: LibraryModel=viewModel()) {
     val ctx=LocalContext.current
     val hostActivity=LocalActivity.current as MainActivity
+    LaunchedEffect(hostActivity){refreshEmulatorProfiles(hostActivity.applicationContext)}
     LaunchedEffect(model){model.messages.collectLatest{deckNotice(it)}}
     val hasSecondDisplay=hasDeckDisplay(hostActivity)
     val useSecondDisplay=hasSecondDisplay && model.panel
@@ -175,11 +192,17 @@ private val sortNames=listOf("Predeterminado","Título A–Z","Título Z–A","�
         if(g.system=="PSP" && g.location.toUri().lastPathSegment?.endsWith(".zip",true)==true){
             deckNotice("Extrae el juego ZIP a ISO o CSO para abrirlo en PPSSPP.")
         }else if(ctx.runsInternally(g)) {
-            ctx.startActivity(Intent(ctx,PlayerActivity::class.java).putExtra("id",g.id).putExtra("system",g.system))
-        } else if(ctx.openExternal(g)) {
+            ctx.startActivity(Intent(ctx,PlayerActivity::class.java)
+                .putExtra("id",g.id).putExtra("system",g.system)
+                .putExtra("secondScreenEnabled",model.panel))
+        } else if(hostActivity.openExternal(g){ emulator->
+            if(useSecondDisplay)ExternalReturn.show(hostActivity,g,model.details(g.id),emulator)
+        }) {
             model.launched(g)
-            if(useSecondDisplay)PlayingActivity.show(ctx,g,model.details(g.id),ctx.routeLabel(g.system))
-        } else emulatorSystem=g.system
+        } else {
+            ExternalReturn.close()
+            emulatorSystem=g.system
+        }
     }
     emulatorSystem?.let { EmulatorDialog(it){emulatorSystem=null; routeRevision++} }
     BackHandler(profile || detailId!=null || searching || page!=0 || filter.isNotEmpty()) {

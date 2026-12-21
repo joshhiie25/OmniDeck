@@ -56,6 +56,12 @@ class SetupTest {
         val installed=emulatorPlan(systems,{"auto"},{setOf(dolphinId,azaharPlayId)},listOf("arm64-v8a"),36)
         assertEquals(listOf(flycastId),installed.map{it.second.id})
     }
+    @Test fun dsRecommendationFollowsAttachedDisplays(){
+        val candidates=setOf("me.magnum.melondualds","me.magnum.melonds")
+        assertEquals("me.magnum.melondualds",resolveProfile("NDS","auto",candidates,dual=true)?.id)
+        assertEquals("me.magnum.melonds",resolveProfile("NDS","auto",candidates,dual=false)?.id)
+        assertEquals("me.magnum.melondualds",resolveProfile("NDS","me.magnum.melondualds",candidates,dual=false)?.id)
+    }
 
     // El repositorio de fotos usa estos mismos nombres.
     @Test fun photoNamesMatchTheRepository(){

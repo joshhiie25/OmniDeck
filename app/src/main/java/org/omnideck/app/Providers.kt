@@ -145,7 +145,9 @@ private val lrFolder = mapOf("GB" to "Nintendo_-_Game_Boy", "GBC" to "Nintendo_-
     "3DS" to "Nintendo_-_Nintendo_3DS", "DC" to "Sega_-_Dreamcast",
     "SAT" to "Sega_-_Saturn", "VITA" to "Sony_-_PlayStation_Vita",
     "SMS" to "Sega_-_Master_System_-_Mark_III", "GG" to "Sega_-_Game_Gear",
-    "SCD" to "Sega_-_Mega-CD_-_Sega_CD", "PCECD" to "NEC_-_PC_Engine_CD_-_TurboGrafx-CD")
+    "SCD" to "Sega_-_Mega-CD_-_Sega_CD", "PCECD" to "NEC_-_PC_Engine_CD_-_TurboGrafx-CD",
+    "32X" to "Sega_-_32X", "A26" to "Atari_-_2600", "A78" to "Atari_-_7800",
+    "MSX" to "Microsoft_-_MSX", "COL" to "Coleco_-_ColecoVision")
 
 internal val titleLookupSystems=setOf("GC","WII","3DS","DC","SAT","VITA","SCD","PCECD")
 

@@ -56,7 +56,9 @@ private suspend fun scanFolder(resolver: ContentResolver, root: Uri, progress: (
             currentCoroutineContext().ensureActive()
             val system=systemFor(file.name,hint) ?: continue
             val stem=file.name.substringBeforeLast('.')
-            val title=stem.replace('_',' ').trim().ifEmpty { file.name }
+            val title=if(system=="RPG" && file.name.equals("RPG_RT.ldb",true))
+                dir.substringAfterLast('/').substringAfterLast(':').ifBlank{stem}
+            else stem.replace('_',' ').trim().ifEmpty { file.name }
             val cover=images[stem.lowercase()]
             val path=file.uri.toString()
             val game=try {
@@ -560,7 +562,7 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
                       if(prepareEmulators){
                           val app=getApplication<Application>()
                           val plan=emulatorPlan(result.games.map{it.system}.toSet(),app::choice,app::detect,
-                              android.os.Build.SUPPORTED_ABIS.toList(),android.os.Build.VERSION.SDK_INT)
+                              android.os.Build.SUPPORTED_ABIS.toList(),android.os.Build.VERSION.SDK_INT,app.hasEmulatorDisplay())
                           for((system,emulator) in plan)startEmulatorDownload(app,system,emulator.id,automatic=true)
                       }
                     messages.emit("Juegos en la carpeta · ${result.games.size}" +

@@ -4,6 +4,7 @@ import androidx.compose.ui.draw.clip
 import android.content.Intent
 import androidx.compose.animation.*
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import androidx.core.net.toUri
 import androidx.lifecycle.*
+import kotlinx.coroutines.launch
 
 private val tileShape=RoundedCornerShape(18.dp)
 
@@ -43,11 +45,12 @@ private val tileShape=RoundedCornerShape(18.dp)
 internal data class SystemCard(val id:String,val games:Int,val active:String?,val pending:String?,val ask:Boolean,val downloads:Int){
     val missing get()=active==null && !ask
 }
-internal fun systemCards(counts:Map<String,Int>,found:Map<String,Set<String>>,abis:List<String>,choice:(String)->String):List<SystemCard>{
+internal fun systemCards(counts:Map<String,Int>,found:Map<String,Set<String>>,abis:List<String>,dual:Boolean=true,
+    choice:(String)->String):List<SystemCard>{
     val rows=profiles.filterKeys{it!="GBC"}.map{(s,apps)->
         val installed=found[s].orEmpty()
         val mode=choice(s)
-        val active=resolveProfile(s,mode,installed)?.name ?: "Gearboy".takeIf{s=="GB"}
+        val active=resolveProfile(s,mode,installed,dual)?.name ?: "Gearboy".takeIf{s=="GB"}
         val count=(counts[s] ?: 0)+if(s=="GB")counts["GBC"] ?: 0 else 0
         SystemCard(s,count,active,apps.firstOrNull{it.id==mode && it.id !in installed}?.name,
             mode=="ask",apps.count{it.id !in installed && downloadable(it.id) && compatible(it.id,abis)})
@@ -60,7 +63,8 @@ internal fun systemCards(counts:Map<String,Int>,found:Map<String,Set<String>>,ab
     management:Boolean=false,open:(String)->Unit
 ){
     val ctx=LocalActivity.current ?: return
-    val cards=remember(counts,found,revision){systemCards(counts,found,Build.SUPPORTED_ABIS.toList()){ctx.choice(it)}}
+    val dual=ctx.hasEmulatorDisplay()
+    val cards=remember(counts,found,revision,dual){systemCards(counts,found,Build.SUPPORTED_ABIS.toList(),dual){ctx.choice(it)}}
     var filter by rememberSaveable{mutableIntStateOf(if(counts.values.any{it>0})1 else 0)}
     var query by rememberSaveable{mutableStateOf("")}
     val sets=listOf(cards,cards.filter{it.games>0},cards.filter{it.missing && (it.games>0 || it.pending!=null)})
@@ -143,10 +147,12 @@ internal fun systemCards(counts:Map<String,Int>,found:Map<String,Set<String>>,ab
 private fun family(system:String)=when(system){
     "GB","GBA","NDS","N64","NES","SNES","NSW","WIIU","GC","WII","3DS"->"Nintendo"
     "ARC"->"Arcade"
-    "MD","DC","SAT","SMS","GG","NAOMI","SCD"->"SEGA"
+    "MD","DC","SAT","SMS","GG","NAOMI","SCD","32X"->"SEGA"
     "AW"->"Sammy"
     "PS1","PS2","PSP","VITA"->"PlayStation"
-    "LNX"->"Atari"
+    "LNX","A26","A78"->"Atari"
+    "MSX"->"MSX"
+    "COL"->"Coleco"
     "PCE","PCECD"->"NEC"
     "NGP","NGC"->"SNK"
     "WS","WSC"->"Bandai"
@@ -222,7 +228,8 @@ private fun family(system:String)=when(system){
                             val found=remember(revision,linkInstalls){host.detect(s)}
                             val selected=remember(revision){host.choice(s)}
                             fun choose(id:String){host.setChoice(s,id);revision++}
-                            val auto=resolveProfile(s,"auto",found)
+                            val dual=host.hasEmulatorDisplay()
+                            val auto=resolveProfile(s,"auto",found,dual)
                             val list=profiles[s].orEmpty()
                             val options=list.filter{it.id !in found}
                             val pending=list.firstOrNull{it.id==selected && it.id !in found}
@@ -243,15 +250,79 @@ private fun family(system:String)=when(system){
                                 for(e in list.filter{it.id in found})Choice(e.name,if(e==auto)"Instalado · Recomendado" else "Instalado",selected==e.id,{EmulatorIcon(Ic.Extension,36)}){choose(e.id)}
                                 Choice("Preguntar siempre","Mostrar el selector de Android",selected=="ask"){choose("ask")}
                                 if(pending!=null)Text(pending.name+" será el predeterminado al instalarlo.",color=Muted,fontSize=13.sp)
-                                if(s=="NDS" && auto!=null){
-                                    val app=resolveProfile(s,selected,found) ?: auto
-                                    DownloadAction(Ic.FolderOpen,"Abrir "+app.name,false){
+                                val active=resolveProfile(s,selected,found,dual)
+                                val installed=list.filter{it.id in found}
+                                if(dual && installed.isNotEmpty()){
+                                    Label("SEGUNDA PANTALLA DURANTE EL JUEGO")
+                                    for(e in installed)Option(Ic.Cast,e.name,
+                                        if(host.usesGamePanel(e.id)) "Dos pantallas · Botón flotante" else "Una pantalla · Panel auxiliar",
+                                        host.usesGamePanel(e.id)){
+                                        host.setGamePanel(e.id,!host.usesGamePanel(e.id));revision++
+                                    }
+                                    if(installed.any{host.usesGamePanel(it.id)} && !android.provider.Settings.canDrawOverlays(host))
+                                        Option(Ic.OpenInBrowser,"Habilitar botón flotante","Se muestra sobre el juego en la pantalla inferior."){
+                                            host.openReturnPermission()
+                                        }
+                                }
+                                for(app in installed.sortedBy{it!=active}){
+                                    val packageUri="package:${app.id}".toUri()
+                                    val scope=rememberCoroutineScope()
+                                    var grantPending by remember(app.id){mutableStateOf(false)}
+                                    var granting by remember(app.id){mutableStateOf(false)}
+                                    var showProfiles by remember(app.id){mutableStateOf(false)}
+                                    if(showProfiles)EmulatorProfilesDialog(host,app){showProfiles=false}
+                                    Option(Ic.Tune,"Perfiles por gama · "+app.name,"Consultar permisos, carpetas y ajustes recomendados."){showProfiles=true}
+                                    if(host.supportsPpssppLaunchProfile(app.id)){
+                                        val enabled=host.usesPpssppLaunchProfile(app.id)
+                                        Option(Ic.Tune,"Aplicar perfil al iniciar · "+app.name,
+                                            if(enabled)"Usa la resolución del catálogo para esta sesión." else "Usa la resolución guardada en el emulador.",
+                                            enabled){
+                                            host.setPpssppLaunchProfile(app.id,!enabled)
+                                            revision++
+                                        }
+                                    }
+                                    if(app.id=="info.cemu.cemu")Text(
+                                        "Para usar el GamePad en la segunda pantalla, instala una edición de Cemu con soporte de pantalla externa y actívala en Cemu.",
+                                        color=Muted,fontSize=13.sp,lineHeight=17.sp)
+                                    DownloadAction(Ic.FolderOpen,"Configurar carpetas · "+app.name,false){
                                         val intent=host.packageManager.getLaunchIntentForPackage(app.id)
                                         if(intent==null || runCatching{host.startActivity(intent)}.isFailure)
                                             deckNotice("Abre la app desde Android.")
                                     }
-                                    Text("Escanea la misma carpeta de juegos dentro del emulador.",color=Muted,fontSize=13.sp,lineHeight=17.sp)
+                                    val needsFiles=Build.VERSION.SDK_INT>=30 && app.id in setOf(azaharId,azaharPlayId)
+                                    fun openPermissions(){
+                                        val appSettings=Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,packageUri)
+                                        val permissionSettings=if(needsFiles)Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,packageUri) else appSettings
+                                        if(runCatching{host.startActivity(permissionSettings)}.isFailure &&
+                                            runCatching{host.startActivity(appSettings)}.isFailure)
+                                            deckNotice("Abre los permisos de "+app.name+" en Android.")
+                                    }
+                                    Option(Ic.Settings,if(needsFiles)"Acceso a archivos · "+app.name else "Permisos · "+app.name,
+                                        if(granting)"Aplicando permiso…" else if(needsFiles)"Requerido por Azahar para completar su configuración." else "Abrir los permisos de la app en Android."){
+                                        if(!granting){
+                                            if(needsFiles && AdbAccess.linked(host))grantPending=true else openPermissions()
+                                        }
+                                    }
+                                    if(grantPending)AlertDialog(
+                                        onDismissRequest={grantPending=false},
+                                        title={Text("Permitir acceso a archivos")},
+                                        text={Text(app.name+" requiere acceso a todos los archivos compartidos para iniciar su configuración.")},
+                                        dismissButton={TextButton(onClick={grantPending=false}){Text("Cancelar")}},
+                                        confirmButton={TextButton(onClick={
+                                            grantPending=false
+                                            granting=true
+                                            scope.launch {
+                                                try{
+                                                    val granted=AdbAccess.connect(host).isSuccess &&
+                                                        AdbAccess.shell(grantStorageCommand(app.id,true)+" && echo OMNIDECK_GRANTED")
+                                                            .getOrNull()?.lineSequence()?.any{it=="OMNIDECK_GRANTED"}==true
+                                                    if(granted)deckNotice("Acceso concedido a "+app.name) else openPermissions()
+                                                }finally{granting=false}
+                                            }
+                                        }){Text("Conceder")}}
+                                    )
                                 }
+                                if(installed.isNotEmpty())setupNotes[s]?.let{Text(it,color=Muted,fontSize=13.sp,lineHeight=17.sp)}
                             }
                             @Composable fun Right(){
                                 if(options.isEmpty())Text("Todos los emuladores de esta consola están instalados.",color=Muted)

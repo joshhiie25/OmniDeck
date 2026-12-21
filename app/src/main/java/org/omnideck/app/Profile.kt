@@ -36,7 +36,8 @@ data class GameProfile(val scale:ScaleMode=ScaleMode.Original,val smooth:Boolean
 }
 
 private fun Context.profiles()=getSharedPreferences("profiles",Context.MODE_PRIVATE)
-internal fun Context.coreProfile(system:String)=GameProfile.decode(profiles().getString("core:$system",null))
+internal fun Context.coreProfile(system:String)=profiles().getString("core:$system",null)?.let(GameProfile::decode)
+    ?: integratedCatalogProfile(system) ?: GameProfile()
 fun Context.profile(id:String,system:String=""):GameProfile {
     val saved=profiles().getString(id,null)
     return if(saved==null)coreProfile(system) else GameProfile.decode(saved)

@@ -4,6 +4,7 @@ import android.app.Presentation
 import android.hardware.display.DisplayManager
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -93,11 +94,11 @@ import androidx.lifecycle.LifecycleEventObserver
     DeckPresentation(host){SetupCompanionContent(screen,completed)}
 }
 
-private fun DisplayManager.deckDisplay(host:MainActivity)=
+internal fun DisplayManager.deckDisplay(host:ComponentActivity)=
     getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
         .firstOrNull{it.isValid && it.displayId!=host.window.decorView.display?.displayId}
 
-@Composable internal fun hasDeckDisplay(host:MainActivity):Boolean {
+@Composable internal fun hasDeckDisplay(host:ComponentActivity):Boolean {
     val manager=remember(host){host.getSystemService(DisplayManager::class.java)}
     var available by remember(manager,host){mutableStateOf(manager.deckDisplay(host)!=null)}
     DisposableEffect(manager,host){
@@ -114,7 +115,7 @@ private fun DisplayManager.deckDisplay(host:MainActivity)=
     return available
 }
 
-@Composable private fun DeckPresentation(host:MainActivity,content:@Composable ()->Unit){
+@Composable internal fun DeckPresentation(host:ComponentActivity,content:@Composable ()->Unit){
     val latestContent by rememberUpdatedState(content)
     val manager=remember(host){host.getSystemService(DisplayManager::class.java)}
     DisposableEffect(host,manager){
@@ -142,7 +143,10 @@ private fun DisplayManager.deckDisplay(host:MainActivity)=
                 if(presentation?.display?.displayId==id)close()
                 if(host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))show()
             }
-            override fun onDisplayChanged(id:Int){}
+            override fun onDisplayChanged(id:Int){
+                if(presentation?.display?.isValid==false)close()
+                if(host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))show()
+            }
         }
         val observer=LifecycleEventObserver{_,event->
             when(event){

@@ -79,6 +79,8 @@ internal fun <T> fetchHttps(url:String,read:(InputStream)->T):T{
 }
 private data class Asset(val url:String,val sha:String,val size:Long,val zip:Boolean)
 private val manualSources=mapOf(
+    "com.retroarch.aarch64" to "https://www.retroarch.com/?page=platforms",
+    "com.retroarch.ra32" to "https://www.retroarch.com/?page=platforms",
     masterGearId to "https://play.google.com/store/apps/details?id=com.fms.mg",
     "org.ppsspp.ppssppgold" to "https://play.google.com/store/apps/details?id=org.ppsspp.ppssppgold",
     "org.ppsspp.ppsspplegacy" to "https://www.ppsspp.org/download/",
@@ -94,10 +96,13 @@ private val githubSources=mapOf(
     "me.magnum.melonds" to "rafaelvcaetano/melonDS-android",
     "me.magnum.melondualds" to "SapphireRhodonite/WatermelonDS",
     "info.cemu.cemu" to "SSimco/Cemu",
+    cemuPlusId to "danielcamilo1/cemu-plus",
     "com.seleuco.mame4d2024" to "seleuco/MAME4droid-Current",
     "xyz.aethersx2.android" to "Trixarian/NetherSX2-patch"
 )
 internal fun emulatorSource(id:String):String = manualSources[id] ?: when(id){
+    retroArchId -> "https://www.retroarch.com/?page=platforms"
+    easyRpgId -> "https://easyrpg.org/player/downloads/"
     dolphinId -> "https://dolphin-emu.org/download/"
     duckStationId -> "https://downloads.duckstation.org/android-testing/"
     "org.ppsspp.ppsspp" -> "https://www.ppsspp.org/download/"
@@ -113,6 +118,7 @@ internal fun compatible(id:String,abis:List<String>,sdk:Int=android.os.Build.VER
     azaharId,azaharPlayId -> sdk>=29 && ("arm64-v8a" in abis || "x86_64" in abis)
     "com.explusalpha.Snes9x" -> "armeabi-v7a" in abis
     "info.cemu.cemu" -> sdk>=30
+    cemuPlusId -> sdk>=30 && "arm64-v8a" in abis
     "com.seleuco.mame4d2024" -> sdk>=29 && "arm64-v8a" in abis
     "xyz.aethersx2.android","dev.eden.eden_emulator" -> "arm64-v8a" in abis
     else -> true
@@ -120,17 +126,18 @@ internal fun compatible(id:String,abis:List<String>,sdk:Int=android.os.Build.VER
 
 internal fun emulatorPlan(
     systemsWithGames:Set<String>, choice:(String)->String, installed:(String)->Set<String>,
-    abis:List<String>, sdk:Int
+    abis:List<String>, sdk:Int, dual:Boolean=true
 ):List<Pair<String,Emulator>> = systemsWithGames.mapNotNull{system->
     val selected=choice(system)
     if(selected=="ask")return@mapNotNull null
     val found=installed(system)
-    if(resolveProfile(system,selected,found)!=null)return@mapNotNull null
-    profiles[system].orEmpty().firstOrNull{
+    if(resolveProfile(system,selected,found,dual)!=null)return@mapNotNull null
+    profilesFor(system,dual).firstOrNull{
         (selected=="auto" || it.id==selected) && it.id !in found && downloadable(it.id) && compatible(it.id,abis,sdk)
     }?.let{system to it}
 }
 internal fun releaseFile(id:String)=when(id){
+    atari2600Id->"2600Emu.zip"
     "me.magnum.melonds"->"app-gitHub-prod-release.apk"
     "com.explusalpha.Snes9xPlus"->"Snes9xEXPlus.zip"
     "com.explusalpha.Snes9x"->"Snes9xEX.zip"
@@ -139,6 +146,10 @@ internal fun releaseFile(id:String)=when(id){
 }
 private fun release(system:String,id:String):Asset{
     require(downloadable(id) && profiles.getValue(system).any{it.id==id})
+    if(id==easyRpgId)return Asset("https://easyrpg.org/downloads/player/0.8.1.1/easyrpg-player-0.8.1.1-android.apk",
+        "06fae3b0bb39e3efd11c624c16fff343fa192741329444d037a38fbcfa1c2cd6",31760040L,false)
+    if(id==retroArchId)return Asset("https://buildbot.libretro.com/stable/1.22.2/android/RetroArch.apk",
+        "2eca60b3a540697cd7676edea2fbabdfaf54c3ae958584168231981099d2868a",198332624L,false)
     if(id==dolphinId)return Asset("https://dl.dolphin-emu.org/releases/2609b/dolphin-2609b.apk",
         "9171e6d39a8d691e5a1fe1e518c56f909768fa837ee21437a06241f87f4b5130",21998829L,false)
     if(id==duckStationId)return Asset("https://downloads.duckstation.org/android-testing/downloads/duckstation-12735.apk",
@@ -158,6 +169,7 @@ private fun release(system:String,id:String):Asset{
         flycastId -> Regex("flycast-[0-9.]+[.]apk")
         "me.magnum.melondualds"->Regex("WatermelonDS-[0-9.]+[.]apk")
         "info.cemu.cemu"->Regex("Cemu-[0-9.]+[.]apk")
+        cemuPlusId->Regex("Cemu-Plus-[0-9.]+[.]apk")
         "com.seleuco.mame4d2024"->Regex("MAME4droid[.][0-9]+-[0-9.]+-release[.]apk")
         "xyz.aethersx2.android"->Regex("NetherSX2-v[0-9.a-z]+-[0-9]+[.]apk")
         "dev.eden.eden_emulator"->Regex("Eden-Android-v[0-9.]+-standard[.]apk")
@@ -574,7 +586,7 @@ internal fun installerIntent(context:Context,file:File):Intent{
     }
 }
 
-/** Marca como elegido el emulador recién instalado y lo saca de la cola. */
+/** Completa la instalación sin convertir la selección automática en una preferencia fija. */
 private fun configureInstalled(ctx:Context,notify:(String)->Unit){
     val prefs=ctx.getSharedPreferences("emulator_setup",Context.MODE_PRIVATE)
     val editor=prefs.edit()
@@ -582,10 +594,6 @@ private fun configureInstalled(ctx:Context,notify:(String)->Unit){
         val requested=(value as? Set<*>)?.filterIsInstance<String>().orEmpty()
         val installed=requested.filter{it in profiles && id in ctx.detect(it)}
         if(installed.isEmpty())continue
-        for(system in installed){
-            val choice=ctx.choice(system)
-            if(choice=="auto")ctx.setChoice(system,id)
-        }
         editor.remove(id)
         if("NDS" in installed)notify("Nintendo DS listo. Abre el emulador y selecciona la carpeta de ROMs.")
         else notify("Emulador instalado · "+installed.joinToString { systems[it] ?: it })

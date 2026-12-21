@@ -182,6 +182,16 @@ object AdbAccess {
     }
 
     /** Ejecuta un comando con permisos de shell. Solo se invoca con comandos construidos por OmniDeck. */
+    suspend fun shellReply(command:String):Result<String> = withContext(Dispatchers.IO){
+        runCatching{
+            val m=checkNotNull(manager?.takeIf{it.isConnected}){"No hay conexión"}
+            m.openStream("exec:"+command).use{stream->
+                stream.openInputStream().bufferedReader().readLine().orEmpty().trim()
+            }
+        }
+    }
+
+    /** Devuelve la salida completa de un comando del modo avanzado. */
     suspend fun shell(command:String):Result<String> = withContext(Dispatchers.IO){
         runCatching{
             val m=checkNotNull(manager){"No hay conexión"}
