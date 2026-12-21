@@ -1,0 +1,14 @@
+# Portadas de la colección
+
+Generadas mediante la herramienta integrada ImageGen como una sola textura de seis celdas. El visor lee las regiones en memoria desde `app/src/main/res/drawable-nodpi/atlas.png`.
+
+## Instrucción original de generación
+
+Use case: stylized-concept. Create ONE square texture atlas for the cover art of a collection of six original small retro arcade cartridges. 3 columns by 2 rows. Precisely 6 equal tall vertical rectangles touching edge to edge, zero margins, zero gutters, perfectly straight seams at exactly x=1/3 and x=2/3 and y=1/2. Entire image is square, each cell 2:3 portrait. No perspective on the panels. Completely independent richly illustrated key art filling each cell from edge to edge. NO text anywhere, no numbers, no logos, no labels, no graphic borders or dividers. Clean vivid professional collectible illustrated Japanese 90s arcade game box art, cinematic lighting, dramatic graphic silhouettes, detailed hand-painted anime gouache, vibrant richly saturated colors, sharp bold shapes at small scale, dynamic perspective. Each cell has a large iconic central subject at mid-height, space for interface overlay later at bottom. No recognizable copyrighted characters or designs.
+Top left: 'Neon Drift', intense close low rear three-quarter view of a bright RED wedge-shaped 80s retro sports car with glowing orange tail lights racing through a midnight electric turquoise and cobalt blue neon skyscraper city with brilliant pink lights reflected in shiny rain-slick road and speed trails. 
+Top middle: 'Sol de ámbar', graphic silhouette of a black mountain climber with long scarlet fluttering scarf, leaping across a sharp mountain ridge above a sea of dramatic clouds, against an enormous luminous creamy golden setting sun, saturated deep orange fiery skies, black foreground details.
+Top right: 'Marea', a beautiful charismatic giant blue manta ray with glowing spotted wing fins glides toward the viewer, seen from below against luminous aqua surface with dappled sunshafts and an underwater kelp forest and coral reef and tiny fish, turquoise, deep blue and coral.
+Bottom left: 'Órbita', a lone white and orange astronaut in a round EVA helmet tumbles floating above the diagonal horizon of a giant purple ringed planet, brilliant star, violet, magenta and pink nebula, clear space scene.
+Bottom middle: 'Brote', charming tiny ivory round forest spirit with two green leaves sprouting from its head, large black eyes and happy expression, running in green sunlit emerald forest among giant red mushrooms, luminous golden motes, fairy tale gouache.
+Bottom right: 'Nimbo', dynamic yellow vintage stunt propeller biplane banking toward camera among towering peach white storm clouds streaked with lightning in a vivid blue sky, golden hour.
+Maintain clear full bleed 3 across by 2 down grid. No text, no logos, no mockups.

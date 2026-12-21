@@ -1,0 +1,50 @@
+﻿<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <queries>
+        <package android:name="me.magnum.melondualds"/>
+        <package android:name="me.magnum.melonds"/>
+        <package android:name="org.mupen64plusae.v3.alpha"/>
+        <package android:name="org.mupen64plusae.v3.fzurita"/>
+        <package android:name="org.mupen64plusae.v3.fzurita.pro"/>
+        <package android:name="com.explusalpha.GbaEmu"/>
+        <package android:name="com.explusalpha.NesEmu"/>
+        <package android:name="com.explusalpha.Snes9xPlus"/>
+        <package android:name="com.explusalpha.MdEmu"/>
+        <package android:name="com.PceEmu"/>
+        <package android:name="com.explusalpha.LynxEmu"/>
+        <package android:name="com.explusalpha.NgpEmu"/>
+        <package android:name="com.explusalpha.SwanEmu"/>
+        <package android:name="com.explusalpha.Snes9x"/>
+        <package android:name="dev.eden.eden_emulator"/>
+        <package android:name="dev.eden.eden_emulator.nightly"/>
+        <package android:name="info.cemu.cemu"/>
+        <package android:name="xyz.aethersx2.android"/>
+        <package android:name="org.ppsspp.ppsspp"/>
+        <package android:name="org.ppsspp.ppssppgold"/>
+        <package android:name="org.ppsspp.ppsspplegacy"/>
+        <package android:name="com.seleuco.mame4d2024"/>
+    </queries>
+    <application android:label="OmniDeck" android:theme="@style/AppTheme" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/brand_launcher" android:roundIcon="@mipmap/brand_launcher" android:supportsRtl="true">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.downloads" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/downloads"/>
+        </provider>
+        <receiver android:name=".PairReceiver" android:exported="false"/>
+        <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge" />
+        <activity android:name=".PlayerActivity" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode" android:exported="false" />
+        <activity android:name=".PlayingActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode" />
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

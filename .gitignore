@@ -1,0 +1,13 @@
+/.gradle/
+/.kotlin/
+/.idea/
+local.properties
+**/build/
+**/.cxx/
+**/*.jks
+**/*.keystore
+*.iml
+captures/
+keystore.properties
+/app/src/main/res/raw/pista_*.mp3
+/tools/rendimiento-*.txt
