@@ -41,7 +41,9 @@ Abre el proyecto en Android Studio con JDK 21, Android SDK 36, NDK 28.2.13676358
 .\gradlew.bat :app:assemblePreview :app:testPreviewUnitTest
 ~~~
 
-En macOS o Linux, usa el mismo comando con `sh gradlew` en lugar de `.\gradlew.bat`. El APK de prueba se genera en `app/build/outputs/apk/preview/app-preview.apk` y requiere Android 8.0 o posterior. Consulta la [guía de distribución](docs/Distribucion.md) para preparar compilaciones firmadas.
+En macOS o Linux, usa el mismo comando con `sh gradlew` en lugar de `.\gradlew.bat`. El APK de prueba se genera en `app/build/outputs/apk/preview/app-preview.apk` y requiere Android 8.0 o posterior.
+
+Las demos incluidas se pueden regenerar con `python tools/demos.py` y RGBDS 1.0.4 en el PATH. El [código de las demos](tools/arcade.asm) está incluido.
 
 ## Versiones y licencia
 

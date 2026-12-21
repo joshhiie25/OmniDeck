@@ -11,3 +11,12 @@ captures/
 keystore.properties
 /app/src/main/res/raw/pista_*.mp3
 /tools/rendimiento-*.txt
+/tools/crear-clave.ps1
+/tools/medir-rendimiento.ps1
+/docs/AYN-Thor.md
+/docs/Arte.md
+/docs/Distribucion.md
+/docs/DroidDeck.md
+/docs/Pruebas*.md
+/docs/Version-*.md
+/docs/imagenes/thor/

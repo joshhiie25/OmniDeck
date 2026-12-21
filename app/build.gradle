@@ -33,7 +33,7 @@ android {
     }
     buildFeatures { compose true }
     // Clave de distribución: se lee de keystore.properties (fuera de git) o de variables de entorno. Si falta, la compilación
-    // release sale sin firmar en lugar de usar la clave de pruebas. Véase docs/Distribucion.md.
+    // release sale sin firmar en lugar de usar la clave de pruebas.
     def keys = new Properties()
     def keyFile = rootProject.file('keystore.properties')
     if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }

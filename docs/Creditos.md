@@ -12,6 +12,6 @@ OmniDeck y las seis demos originales se ofrecen bajo GNU GPL versión 3 o poster
 - [Gb_Snd_Emu y Blip_Buffer](../app/src/main/cpp/gearboy/src/audio) de Shay Green, bajo [LGPL 2.1](licenses/LGPL-2.1.txt) o posterior según los avisos de cada archivo.
 - [miniz](../app/src/main/cpp/gearboy/platforms/shared/dependencies/miniz/miniz.c) de Rich Geldreich, Tenacious Software, RAD Game Tools y Valve Software, con licencia permisiva reproducida en el código.
 - AndroidX, Compose, Material Icons, Room, Kotlin, KSP, Coil y el wrapper Gradle se utilizan bajo sus licencias respectivas. Se incluye el texto de [Apache 2.0](licenses/Apache-2.0.txt).
-- Las portadas se generaron con la herramienta integrada ImageGen para esta colección. [Instrucciones y ubicación del recurso](Arte.md).
+- Las portadas de las demos se generaron con ImageGen para OmniDeck.
 
 OmniDeck es un proyecto independiente. Los nombres de consolas, emuladores y otras aplicaciones identifican sus respectivos proyectos.
