@@ -3,7 +3,6 @@ package org.omnideck.app
 import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import android.text.format.Formatter
-import android.view.InputDevice
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -231,8 +230,7 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
                         color=if(active) Cyan else Ice,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                 }
             }
-            val ready=listOf(path!=null,profiles.keys.any{ctx.detect(it).isNotEmpty()},
-                InputDevice.getDeviceIds().any{InputDevice.getDevice(it)?.let{d->!d.isVirtual && d.supportsSource(InputDevice.SOURCE_GAMEPAD)}==true})
+            val ready=listOf(path!=null,profiles.keys.any{ctx.detect(it).isNotEmpty()})
             val done=ready.count{it}
             Row(Modifier.fillMaxWidth().background(Glass,RoundedCornerShape(18.dp)).border(1.dp,Stroke,RoundedCornerShape(18.dp)).padding(16.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
@@ -246,8 +244,8 @@ private class MenuItem(val icon:ImageVector,val title:String,val hint:String,val
                 }
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Text(if(done==ready.size) "Listo para jugar" else "Falta configurar",color=Ice,fontWeight=FontWeight.Bold,fontSize=20.sp)
-                    Text(listOf("carpeta de juegos","emulador externo","mando").filterIndexed{i,_->!ready[i]}.let{
-                        if(it.isEmpty()) "Carpeta, emuladores y mando detectados." else "Pendiente: "+it.joinToString(", ")},color=Muted,fontSize=14.sp)
+                    Text(listOf("carpeta de juegos","emulador externo").filterIndexed{i,_->!ready[i]}.let{
+                        if(it.isEmpty()) "Carpeta y emuladores detectados." else "Pendiente: "+it.joinToString(", ")},color=Muted,fontSize=14.sp)
                 }
                 Text("Asistente",Modifier.height(44.dp).border(1.dp,Stroke,RoundedCornerShape(14.dp)).action(RoundedCornerShape(14.dp)){wizard()}
                     .wrapContentHeight(Alignment.CenterVertically).padding(horizontal=18.dp),color=Ice,fontWeight=FontWeight.SemiBold,fontSize=14.sp)

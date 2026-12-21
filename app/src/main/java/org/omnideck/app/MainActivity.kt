@@ -145,7 +145,7 @@ private val sortNames=listOf("Predeterminado","Título A–Z","Título Z–A","�
         return
     }
     var videoPlaying by remember{mutableStateOf(false)}
-    MenuMusic(model.musicTrack,model.customMusic,model.musicVolume,videoPlaying)
+    MenuMusic(model,videoPlaying)
     val wizardEntrance=screenEntrance(wizard,wizard)
     if(wizard){
         Setup(model,hasSecondDisplay,wizardEntrance){model.markWelcomeSeen();wizard=false}

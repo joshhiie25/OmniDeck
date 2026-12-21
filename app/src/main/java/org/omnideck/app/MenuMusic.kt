@@ -20,19 +20,27 @@ internal fun bundledMusic(context: Context): Map<Int, Int> =
     }.toMap()
 
 @Composable
-internal fun MenuMusic(track:Int,custom:String?,volume:Float,pausedForVideo:Boolean=false){
+internal fun MenuMusic(model:LibraryModel,pausedForVideo:Boolean=false){
     val context=LocalContext.current
-    val menuTracks=remember(context){bundledMusic(context)}
-    val music=remember(context){MenuPlayback(context)}
-    SideEffect{music.volume=volume}
-    LifecycleResumeEffect(track,custom,pausedForVideo){
-        if(pausedForVideo)music.pauseForVideo() else music.play(custom ?: menuTracks[track])
-        onPauseOrDispose{music.fadeOut()}
+    val song=model.currentSong
+    val looping=model.menuPlaylist.size==1
+    val music=remember(context){MenuPlayback(context){model.stepMusic(1)}}
+    SideEffect{music.volume=model.musicVolume}
+    LifecycleResumeEffect(song,looping,pausedForVideo){
+        model.musicPlaying=when{
+            song==null->{music.stop();false}
+            pausedForVideo->{music.pause(180);false}
+            else->music.play(song,looping)
+        }
+        onPauseOrDispose{
+            model.musicPlaying=false
+            music.pause(450)
+        }
     }
     DisposableEffect(music){onDispose{music.close()}}
 }
 
-private class MenuPlayback(private val context:Context){
+private class MenuPlayback(private val context:Context,private val advance:()->Unit){
     private class Playback(val resource:Any,val player:MediaPlayer){
         var gain=0f
         var animation:ValueAnimator?=null
@@ -40,43 +48,67 @@ private class MenuPlayback(private val context:Context){
 
     private val sessions=mutableSetOf<Playback>()
     private var current:Playback?=null
+    private var lastSong:Any?=null
+    private var active=false
     var volume=.35f
         set(value){
             field=value
             sessions.forEach{it.player.setVolume(it.gain*value,it.gain*value)}
         }
 
-    fun play(resource:Any?){
-        if(resource==null){fadeOut();return}
+    fun play(song:MenuSong,looping:Boolean):Boolean{
+        val resource=song.source
         val previous=current
         if(previous?.resource==resource){
+            active=true
+            previous.player.isLooping=looping
             if(!previous.player.isPlaying)previous.player.start()
             fade(previous,1f,850)
-            return
+            return true
         }
-        fadeOut()
+        stop(clearSong=false)
         val player=runCatching{
             when(resource){
                 is String->MediaPlayer.create(context,resource.toUri())
                 is Int->MediaPlayer.create(context,resource)
                 else->null
             }
-        }.getOrNull() ?: run{deckNotice("No se pudo reproducir la pista.");return}
+        }.getOrNull() ?: run{deckNotice("No se pudo reproducir la pista.");return false}
         val playback=Playback(resource,player)
         sessions.add(playback)
         current=playback
-        player.isLooping=true
+        player.isLooping=looping
+        player.setOnCompletionListener{
+            if(active && current===playback)advance()
+        }
         player.setVolume(0f,0f)
-        player.start()
+        if(runCatching{player.start()}.isFailure){
+            release(playback)
+            deckNotice("No se pudo reproducir la pista.")
+            return false
+        }
+        active=true
         fade(playback,1f,850)
+        if(lastSong!=resource){
+            android.os.Handler(android.os.Looper.getMainLooper()).post{
+                if(active && current===playback)deckMusicNotice(song)
+            }
+        }
+        lastSong=resource
+        return true
     }
 
-    fun fadeOut(){
-        current?.let{fade(it,0f,450)}
+    fun stop(clearSong:Boolean=true){
+        active=false
+        if(clearSong)lastSong=null
+        val retiring=current
+        current=null
+        retiring?.let{fade(it,0f,450)}
     }
 
-    fun pauseForVideo(){
-        current?.let{fade(it,0f,180,keep=true)}
+    fun pause(duration:Long){
+        active=false
+        current?.let{fade(it,0f,duration,keep=true)}
     }
 
     private fun fade(playback:Playback,target:Float,durationMs:Long,keep:Boolean=false){

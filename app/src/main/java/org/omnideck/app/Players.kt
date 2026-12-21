@@ -4,13 +4,16 @@ import android.hardware.input.InputManager
 import android.content.SharedPreferences
 import android.view.InputDevice
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.focus.*
-import androidx.compose.foundation.focusable
-import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.focus.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clip
@@ -26,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.Icon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,13 +83,16 @@ private fun pads():List<String> = InputDevice.getDeviceIds().toList().mapNotNull
     .filter{!it.isVirtual && it.supportsSource(InputDevice.SOURCE_GAMEPAD)}.sortedBy{it.id}.map{it.name}
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Choice(options:List<String>,selected:Int,pick:(Int)->Unit){
+@Composable private fun Choice(options:List<String>,selected:Int,playerIcons:Boolean=false,pick:(Int)->Unit){
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         options.forEachIndexed{i,text->
             val on=i==selected
-            Text(text,Modifier.background(if(on)Cyan.copy(.16f) else Glass,CircleShape).border(1.dp,if(on)Cyan else Stroke,CircleShape)
+            Row(Modifier.background(if(on)Cyan.copy(.16f) else Glass,CircleShape).border(1.dp,if(on)Cyan else Stroke,CircleShape)
                 .action(CircleShape){pick(i)}.padding(horizontal=16.dp,vertical=10.dp),
-                color=if(on)Cyan else Ice,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                if(playerIcons)Icon(Ic.SportsEsports,null,Modifier.size(18.dp),tint=if(on)Cyan else Muted)
+                Text(text,color=if(on)Cyan else Ice,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            }
         }
     }
 }
@@ -126,10 +134,10 @@ private fun pads():List<String> = InputDevice.getDeviceIds().toList().mapNotNull
                 }
                 1->ProfileCard{
                     Label("JUGADORES")
-                    Choice(listOf("1","2","3","4"),model.players-1){model.savePlayers(it+1)}
+                    Choice(listOf("1","2","3","4"),model.players-1,playerIcons=true){model.savePlayers(it+1)}
                     val activePlayer=player.coerceIn(0,model.players-1)
                     Label("CONFIGURAR JUGADOR")
-                    Choice(List(model.players){"Jugador ${it+1}"},activePlayer){player=it}
+                    Choice(List(model.players){"Jugador ${it+1}"},activePlayer,playerIcons=true){player=it}
                     val name=list.getOrNull(activePlayer)
                     Text(name ?: "Esperando mando",color=Muted,fontSize=14.sp)
                     if(activePlayer==0){
@@ -158,13 +166,31 @@ private fun pads():List<String> = InputDevice.getDeviceIds().toList().mapNotNull
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun AvatarPicker(model:LibraryModel){
     var choosing by remember{mutableStateOf(false)}
-    val gallery=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)model.setAvatarFile(uri)}
-    Label("IMAGEN DE PERFIL")
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-        Avatar(model.avatar,72.dp,Modifier.action(CircleShape){choosing=true})
-        Command(Ic.Image,"Cambiar imagen",compact=true,primary=false){choosing=true}
+    var preview by remember{mutableStateOf(false)}
+    val gallery=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->
+        if(uri!=null)model.setAvatarFile(uri)
     }
-    if(choosing)AvatarCollections(model,onLocal={choosing=false;gallery.launch("image/*")},close={choosing=false})
+    val file=model.avatar.takeIf{it.startsWith("f:")}?.let{java.io.File(it.removePrefix("f:"))}
+    Label("IMAGEN DE PERFIL")
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+        Avatar(model.avatar,112.dp,Modifier.clip(CircleShape).combinedClickable(
+            onClickLabel="Cambiar imagen",onLongClickLabel="Ampliar imagen",
+            onLongClick=if(file==null)null else {{preview=true}},onClick={choosing=true}))
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Command(Ic.Image,"Cambiar imagen",compact=true,primary=false){choosing=true}
+            Tool(Ic.FolderOpen,"Abrir galería",size=36){gallery.launch("image/*")}
+        }
+    }
+    if(choosing)AvatarCollections(model,close={choosing=false})
+    if(preview && file!=null)Dialog(onDismissRequest={preview=false},
+        properties=DialogProperties(usePlatformDefaultWidth=false)){
+        Box(Modifier.fillMaxWidth(.88f).widthIn(max=420.dp).heightIn(max=420.dp).aspectRatio(1f)
+            .clip(RoundedCornerShape(22.dp)).background(Panel)){
+            AnimatedAvatarImage(file,Modifier.matchParentSize(),ContentScale.Fit)
+            Tool(Ic.Close,"Cerrar imagen",Modifier.align(Alignment.TopEnd).padding(8.dp)){preview=false}
+        }
+    }
 }

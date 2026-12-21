@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,7 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -83,11 +86,11 @@ private suspend fun html(path:String)=withContext(Dispatchers.IO){
 
 private var sharedAvatarLoader:ImageLoader?=null
 
-@Composable internal fun AnimatedAvatarImage(data:Any,modifier:Modifier){
-    AsyncImage(data,"Imagen de perfil",animatedAvatarLoader(),modifier,contentScale=ContentScale.Crop)
+@Composable internal fun AnimatedAvatarImage(data:Any,modifier:Modifier,scale:ContentScale=ContentScale.Crop){
+    AsyncImage(data,"Imagen de perfil",animatedAvatarLoader(),modifier,contentScale=scale)
 }
 
-@Composable internal fun AvatarCollections(model:LibraryModel,onLocal:()->Unit,close:()->Unit){
+@Composable internal fun AvatarCollections(model:LibraryModel,close:()->Unit){
     val rows=remember{mutableStateListOf<AvatarCollection>()}
     val list=rememberLazyListState()
     val scope=rememberCoroutineScope()
@@ -100,14 +103,18 @@ private var sharedAvatarLoader:ImageLoader?=null
     var retry by remember{mutableIntStateOf(0)}
     var saving by remember{mutableStateOf(false)}
     var saveError by remember{mutableStateOf(false)}
-    val nearEnd by remember{
-        derivedStateOf{(list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0)>=minOf(visible,rows.size)-1}
+    var query by remember{mutableStateOf("")}
+    val search=query.trim().normalized()
+    val matches=rows.filter{search in it.title.normalized() || search in it.path.normalized()}
+    val nearEnd by remember(matches.size,visible){
+        derivedStateOf{(list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0)>=minOf(visible,matches.size)-1}
     }
-    LaunchedEffect(visible,retry){
-        if(end || rows.size>=visible)return@LaunchedEffect
+    LaunchedEffect(visible,retry,search,nextPage){
+        if(end || matches.size>=visible)return@LaunchedEffect
         failed=false
         loading=true
         try{
+            if(search.isNotEmpty())delay(250)
             val content=html("/collections?page=$nextPage")
             val batch=collectionLink.findAll(content).map{
                 val title=android.text.Html.fromHtml(it.groupValues[2],0).toString().trim()
@@ -122,9 +129,10 @@ private var sharedAvatarLoader:ImageLoader?=null
         catch(_:Exception){failed=true}
         finally{loading=false}
     }
-    LaunchedEffect(nearEnd,rows.size,loading,failed,visible){
-        if(nearEnd && !loading && !failed && visible<=rows.size && (!end || visible<rows.size))visible+=4
+    LaunchedEffect(nearEnd,matches.size,loading,failed,visible){
+        if(nearEnd && !loading && !failed && visible<=matches.size && (!end || visible<matches.size))visible+=4
     }
+    LaunchedEffect(search){list.scrollToItem(0)}
     fun choose(url:String){
         if(saving)return
         saving=true
@@ -141,20 +149,24 @@ private var sharedAvatarLoader:ImageLoader?=null
             .background(Panel,RoundedCornerShape(22.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 Text("Imagen de perfil",Modifier.weight(1f),color=Ice,fontSize=21.sp,fontWeight=FontWeight.Bold)
-                Button(onClick=onLocal,enabled=!saving){Text("Del dispositivo")}
                 Tool(Ic.Close,"Cerrar",size=36){if(!saving)close()}
             }
+            OutlinedTextField(query,{query=it;visible=4},Modifier.fillMaxWidth(),
+                enabled=!saving,singleLine=true,label={Text("Buscar colecciones")},
+                leadingIcon={Icon(Ic.Search,null)},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                trailingIcon={if(query.isNotEmpty())IconButton(onClick={query="";visible=4}){Icon(Ic.Close,"Borrar búsqueda")}})
             Text("Colecciones de pfps.gg",color=Muted,fontSize=13.sp)
             if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(saveError)Text("No se pudo guardar esa imagen.",color=Gold)
             LazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth(),state=list,
                 verticalArrangement=Arrangement.spacedBy(14.dp)){
-                items(rows.take(visible),key={it.path}){collection->
+                items(matches.take(visible),key={it.path}){collection->
                     AvatarCollectionRow(collection,loader,saving,::choose)
                 }
                 if(loading)item{CircularProgressIndicator(Modifier.size(24.dp),strokeWidth=2.dp)}
                 if(failed)item{TextButton(onClick={retry++}){Text("Reintentar colecciones")}}
-                if(!loading && !failed && (!end || visible<rows.size))item{
+                if(!loading && !failed && end && matches.isEmpty())item{Text("No hay colecciones que coincidan.",color=Muted)}
+                if(!loading && !failed && (!end || visible<matches.size))item{
                     TextButton(onClick={visible+=4}){Text("Ver más colecciones")}
                 }
             }

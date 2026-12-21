@@ -10,6 +10,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,8 +25,18 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 
-private val notices=MutableSharedFlow<String>(extraBufferCapacity=8,onBufferOverflow=BufferOverflow.DROP_OLDEST)
-internal fun deckNotice(message:String){notices.tryEmit(message)}
+private data class DeckNotice(
+    override val message:String,
+    val track:MenuSong?=null
+):SnackbarVisuals{
+    override val actionLabel:String?=null
+    override val withDismissAction=false
+    override val duration=SnackbarDuration.Short
+}
+
+private val notices=MutableSharedFlow<DeckNotice>(extraBufferCapacity=8,onBufferOverflow=BufferOverflow.DROP_OLDEST)
+internal fun deckNotice(message:String){notices.tryEmit(DeckNotice(message))}
+internal fun deckMusicNotice(track:MenuSong){notices.tryEmit(DeckNotice(track.title,track))}
 
 @Composable internal fun DeckNoticeLayer(content:@Composable ()->Unit){
     val state=remember{SnackbarHostState()}
@@ -33,8 +48,17 @@ internal fun deckNotice(message:String){notices.tryEmit(message)}
             Row(Modifier.widthIn(max=520.dp).background(Panel,shape).border(1.dp,Stroke,shape)
                 .padding(horizontal=16.dp,vertical=12.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Icon(Ic.Info,null,tint=Cyan)
-                Text(data.visuals.message,color=Ice)
+                val track=(data.visuals as? DeckNotice)?.track
+                if(track==null){
+                    Icon(Ic.Info,null,tint=Cyan)
+                    Text(data.visuals.message,color=Ice)
+                }else{
+                    SpinningRecord(36.dp,true)
+                    Column{
+                        Text(track.title,color=Ice,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(track.artist.ifBlank{"Mis pistas"},color=Muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }

@@ -1,8 +1,11 @@
 package org.omnideck.app
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -34,6 +37,8 @@ import androidx.compose.ui.unit.*
 import androidx.core.net.toUri
 import androidx.lifecycle.*
 import kotlinx.coroutines.flow.collectLatest
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 internal fun grade(ramMiB:Long,cores:Int,low:Boolean,bits64:Boolean):Int=when{
     low || ramMiB<3584 || cores<4 -> 0
@@ -529,17 +534,48 @@ private fun AnimatedContentTransitionScope<Int>.setupTransition():ContentTransfo
     }
 }
 
-/** Convierte el nombre del modelo en el nombre de archivo de su foto. */
+/** Normaliza el modelo de Android para buscarlo en el indice de fotos. */
 internal fun photoName(model:String)=model.lowercase(java.util.Locale.ROOT).replace("+"," plus ").replace(Regex("[^a-z0-9]+"),"-").trim('-')
 // Repositorio aparte para que las fotos no pesen en la app; solo se baja la del equipo y queda en caché.
 private const val PHOTOS="https://raw.githubusercontent.com/joshhiie25/omnideck-fotos/main/"
+private val photoPath=Regex("[a-z0-9-]+/[a-z0-9-]+[.]jpg")
+
+private fun devicePhotoUrl(context:Context,model:String,manufacturer:String):String?{
+    val prefs=context.getSharedPreferences("device_photos",Context.MODE_PRIVATE)
+    val cached=prefs.getString("index",null)
+    val now=System.currentTimeMillis()
+    val index=if(cached!=null && now-prefs.getLong("updated",0) in 0 until 86_400_000L){
+        cached
+    }else{
+        runCatching{
+            fetchHttps(PHOTOS+"index.json"){input->
+                val output=ByteArrayOutputStream()
+                transfer(input,output,64*1024L)
+                output.toString("UTF-8")
+            }.also{json->
+                JSONObject(json)
+                prefs.edit().putString("index",json).putLong("updated",now).apply()
+            }
+        }.getOrNull() ?: cached
+    } ?: return null
+    return runCatching{
+        val photos=JSONObject(index)
+        val key=photoName(model)
+        val path=photos.optString(key).ifEmpty{photos.optString(photoName("$manufacturer $model"))}
+        path.takeIf(photoPath::matches)?.let{PHOTOS+it}
+    }.getOrNull()
+}
 
 /** Foto del equipo; mientras no llega (o si no hay de ese modelo), un dibujo. */
 @Composable private fun DevicePortrait(model:String,dual:Boolean){
-    var loaded by remember(model){mutableStateOf(false)}
+    val context=LocalContext.current.applicationContext
+    val url by produceState<String?>(null,context,model){
+        value=withContext(Dispatchers.IO){devicePhotoUrl(context,model,Build.MANUFACTURER)}
+    }
+    var loaded by remember(url){mutableStateOf(false)}
     Box(Modifier.size(150.dp,94.dp).clip(RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){
         if(!loaded)DeviceDrawing(dual)
-        coil.compose.AsyncImage(PHOTOS+photoName(model)+".jpg",model,Modifier.matchParentSize(),
+        if(url!=null)coil.compose.AsyncImage(url,model,Modifier.matchParentSize(),
             contentScale=ContentScale.Crop,onSuccess={loaded=true})
         if(loaded)Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color.Transparent,Color.Transparent,Rail.copy(.84f)))))
     }

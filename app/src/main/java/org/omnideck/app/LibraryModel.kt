@@ -202,6 +202,39 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         private set
     internal var customMusic by mutableStateOf(prefs.getString("customMusic",null))
         private set
+    internal var musicPlaying by mutableStateOf(false)
+    private val includedMusic by lazy{bundledMusic(getApplication<Application>())}
+    internal val menuPlaylist get()=includedMusic.map{(number,id)->
+        MenuSong(id,"Pista $number","OmniDeck",number)
+    }+importedMusic.map{MenuSong(it.uri,it.title,it.artist)}
+    internal val currentSong get()=menuPlaylist.firstOrNull{song->
+        if(customMusic!=null)song.source==customMusic else song.number==musicTrack
+    }
+    internal var musicShuffle by mutableStateOf(prefs.getBoolean("musicShuffle",false))
+        private set
+    private var shuffledSongs=emptyList<Any>()
+    internal fun updateMusicOrder(shuffle:Boolean){
+        if(shuffle!=musicShuffle)shuffledSongs=emptyList()
+        musicShuffle=shuffle
+        prefs.edit{putBoolean("musicShuffle",shuffle)}
+    }
+    internal fun stepMusic(direction:Int){
+        val playlist=menuPlaylist
+        val sources=playlist.map{it.source}
+        val current=currentSong?.source
+        val order=if(musicShuffle){
+            if(shuffledSongs.toSet()!=sources.toSet()){
+                shuffledSongs=shuffledMenuOrder(sources,current)
+            }
+            shuffledSongs
+        }else sources
+        val currentIndex=order.indexOf(current)
+        val next=nextMenuSong(order.size,currentIndex,direction) ?: return
+        val source=order[next]
+        val song=playlist.first{it.source==source}
+        if(song.number!=null)selectMusic(song.number)
+        else importedMusic.firstOrNull{it.uri==song.source}?.let(::chooseMusic)
+    }
     internal fun addMusic(uris:List<Uri>){
         val resolver=getApplication<Application>().contentResolver
         viewModelScope.launch{
@@ -211,12 +244,15 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
                         val name=resolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)
                             ?.use{if(it.moveToFirst())it.getString(0) else null} ?: "Pista importada"
                         val metadata=android.media.MediaMetadataRetriever()
-                        try{
+                        val track=try{
                             metadata.setDataSource(getApplication<Application>(),uri)
                             check(metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes")
+                            val title=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+                            val artist=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                            MenuTrack(uri.toString(),title?.takeIf{it.isNotBlank()} ?: name,artist.orEmpty())
                         }finally{metadata.release()}
                         resolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        MenuTrack(uri.toString(),name)
+                        track
                     }.getOrNull()
                 }
             }
@@ -230,15 +266,19 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         prefs.edit{putString("customMusic",track.uri)}
     }
     internal fun removeMusic(track:MenuTrack){
-        if(customMusic==track.uri)selectMusic(0)
+        val wasPlaying=customMusic==track.uri
         importedMusic=importedMusic.filterNot{it.uri==track.uri}
+        if(wasPlaying){
+            selectMusic(0)
+            stepMusic(1)
+        }
         saveImportedMusic()
         runCatching{getApplication<Application>().contentResolver
             .releasePersistableUriPermission(track.uri.toUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION)}
     }
     private fun saveImportedMusic(){
         val list=org.json.JSONArray()
-        importedMusic.forEach{list.put(org.json.JSONObject().put("uri",it.uri).put("title",it.title))}
+        importedMusic.forEach{list.put(org.json.JSONObject().put("uri",it.uri).put("title",it.title).put("artist",it.artist))}
         prefs.edit{putString("importedMusic",list.toString())}
     }
     var musicTrack by mutableIntStateOf(prefs.getInt("musicTrack",1).coerceIn(0,4))
